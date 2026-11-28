@@ -1,0 +1,4 @@
+# llama.cpp's llama-server on the Mac mini LLM box (the default model, started with --metrics). Copy to
+# macmini-llama.local.yml. A target is address:port; the metrics path is the default /metrics.
+- targets: ["192.0.2.25:8090"]
+  labels: {host: macmini}

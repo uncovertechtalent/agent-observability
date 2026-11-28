@@ -1,5 +1,5 @@
-# The Mac mini LLM box (README, "The Mac mini LLM box"): node_exporter and macmon on the box, and its Ollama
-# through ollama-exporter-macmini. Scrape failures of these jobs are ScrapeTargetDown (lan.yml); ping, LM Studio
+# The Mac mini LLM box (README, "The Mac mini LLM box"): node_exporter and macmon on the box, its Ollama
+# through ollama-exporter-macmini, and its llama-server (job macmini-llama). Scrape failures of these jobs are ScrapeTargetDown (lan.yml); ping, LM Studio
 # and the OpenCode web UI are probes in the lan-icmp and lan-services target files (LANHostDown, LANServiceDown).
 # The box is a sandbox, so everything here is a ticket, filed under area:ai.
 groups:
@@ -27,6 +27,15 @@ groups:
         labels: {severity: ticket, area: ai}
         annotations:
           summary: The resident model has not been loaded on the Mac mini for 15 minutes.
+
+      # llama-server queues a request when every slot is busy (llamacpp:requests_deferred). A few seconds of
+      # queue is normal while two agents overlap; held for 10 minutes the box needs another slot or fewer clients.
+      - alert: MacMiniLlamaQueue
+        expr: max(llamacpp:requests_deferred{job="macmini-llama"}) > 0
+        for: 10m
+        labels: {severity: ticket, area: ai}
+        annotations:
+          summary: Requests have been waiting for a free llama-server slot on the Mac mini for 10 minutes.
 
       # macOS memory pressure (kern.memorystatus_vm_pressure_level): 1 normal, 2 warning, 4 critical.
       # Warning is normal for a few minutes while a large model loads; held for 10 minutes it means swapping.
