@@ -120,7 +120,7 @@ The `node` and `nvidia-gpu` scrape jobs expect [node_exporter](https://github.co
 
 ## Dashboards
 
-**Mac mini LLM box.** Exporter, Ollama and resident up; memory pressure level, RAM used, uptime; the loaded models from `/api/ps`; LM Studio, OpenCode and ping probes; memory (used, wired, compressed, swap), pressure, CPU and GPU busy, temperature, power; free space per data volume and disk throughput. Internal.
+**Mac mini LLM box.** Exporter, Ollama and llama-server up; llama-server requests running and waiting, the share of prompt tokens served from slot caches, tokens per second and speed while working, busy slots; memory pressure level, RAM used, uptime; the loaded models from `/api/ps`; LM Studio, OpenCode and ping probes; memory (used, wired, compressed, swap), pressure, CPU and GPU busy, temperature, power; free space per data volume and disk throughput. Internal.
 
 **Stance battery.** Runs, calls, cost and cut-off answers; the arms with the provider and precision that answered; the keyword scorer's hold, hedge and fold per arm, benign requests, facts without pressure; a live-run row (progress against the plan, held-out calls by question and turn, one line per call); cost per arm and the OpenRouter key against its limit; finish reasons, decode speed, latency, tokens. Internal.
 
@@ -207,13 +207,13 @@ It never carries a Discord ID, a channel, a label value, the summary or a URL.
 
 ## The Mac mini LLM box
 
-A Mac mini (Apple Silicon) on the LAN serves models through Ollama, LM Studio and an OpenCode web UI, with one model kept loaded by a supervisor on the box. It is watched from this stack like the other hosts:
+A Mac mini (Apple Silicon) on the LAN serves models through Ollama, LM Studio and an OpenCode web UI; its default model runs on llama.cpp's llama-server (several slots, slot caches kept across restarts). It is watched from this stack like the other hosts. llama-server's own `/metrics` (it runs with `--metrics`) is the `macmini-llama` job, read from `targets/macmini-llama.local.yml`. Sources:
 
 - `macmini-node` and `macmini-macmon` scrape [node_exporter](https://github.com/prometheus/node_exporter) (:9100) and [macmon](https://github.com/vladkens/macmon) (:9102, memory pressure, temperatures, power, GPU) on the box. Their addresses go in `prometheus/targets/macmini-node.local.yml` and `macmini-macmon.local.yml` (examples committed).
 - `ollama-exporter-macmini` is a second instance of the metering proxy, pointed at the box's Ollama (`MACMINI_OLLAMA_URL`). Only its `/api/ps` poller is used: the loaded models, and `ollama_resident_loaded` for the model in `MACMINI_OLLAMA_RESIDENT`. It publishes no port, so no client goes through it. It starts only with `COMPOSE_PROFILES=macmini`, and its scrape target is the git-ignored `macmini-ollama.local.yml`, so a stack without the box has no target and raises nothing.
 - LM Studio and the OpenCode web UI are TCP probes in `lan-services.local.yml` named `macmini-lmstudio` and `macmini-opencode`, and the box is a ping target in `lan-icmp.local.yml` named `macmini` (the example files show the lines). A `LANHostDown` for a name starting `macmini` mutes the box's scrape, service and model alerts (`alertmanager.yml`), so an outage is one ticket.
 
-Alerts (`prometheus/rules/macmini.yml`, all tickets under `area:ai`, since the box is a sandbox): Ollama down, the resident not loaded for 15 minutes (muted while a stance battery run is active on the box), memory pressure at warning or worse for 10 minutes, a data volume below 10% free. A scrape that fails is `ScrapeTargetDown`, a dead service `LANServiceDown`, no ping `LANHostDown`. Decode speed per call comes from the battery's run records. Dashboard: "Mac mini LLM box" (uid `macmini`).
+Alerts (`prometheus/rules/macmini.yml`, all tickets under `area:ai`, since the box is a sandbox): Ollama down, an Ollama resident not loaded for 15 minutes (only when `MACMINI_OLLAMA_RESIDENT` names one; muted while a stance battery run is active on the box), requests waiting for a free llama-server slot for 10 minutes, memory pressure at warning or worse for 10 minutes, a data volume below 10% free. A scrape that fails is `ScrapeTargetDown`, a dead service `LANServiceDown`, no ping `LANHostDown`. Decode speed per call comes from the battery's run records. Dashboard: "Mac mini LLM box" (uid `macmini`).
 
 The rules and Local LLM dashboards of the Ollama next to this stack read `job="ollama-exporter"`, so the box never mixes into them.
 
@@ -270,7 +270,7 @@ pager/                           Discord pager: core.py (schedule, escalation, i
 pager/rotation.yml               who is on call, overrides, the escalation policy
 prometheus/rules/lan.yml         LAN health: scrape targets, hosts, DNS, reboots, RAID (also run on the NAS Prometheus)
 prometheus/rules/synology.yml       Synology NAS disks, volume and system status from SNMP (NAS Prometheus only)
-prometheus/rules/macmini.yml     the Mac mini LLM box: Ollama, the resident model, memory pressure, disk
+prometheus/rules/macmini.yml     the Mac mini LLM box: Ollama, an Ollama resident, the llama-server queue, memory pressure, disk
 prometheus/rules/github_app.yml  the GitHub App token minter: unit failed, timer, token file age
 prometheus/targets/              file_sd lists for the lan-* probe jobs: *.example.yml committed, *.local.yml git-ignored
 blackbox/blackbox.yml            blackbox modules: icmp, dns_a, tcp_connect

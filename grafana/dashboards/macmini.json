@@ -1,7 +1,7 @@
 {
   "uid": "macmini",
   "title": "Mac mini LLM box",
-  "description": "The local-model box: up, the resident model, memory pressure, disk, heat. Internal; never shared.",
+  "description": "The local-model box: up, llama-server and its slots, Ollama models, memory pressure, disk, heat. Internal; never shared.",
   "tags": [
     "agent-observability",
     "ai-ops"
@@ -116,8 +116,8 @@
     },
     {
       "type": "stat",
-      "title": "Resident loaded",
-      "description": "The model the box's supervisor keeps loaded (MACMINI_OLLAMA_RESIDENT) is in /api/ps. A battery run may evict it on purpose.",
+      "title": "llama-server up",
+      "description": "The llama-server that keeps the default model loaded answers /metrics. A battery run stops it on purpose (pause switch on the box).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -128,7 +128,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(ollama_resident_loaded{job=\"macmini-ollama\"})",
+          "expr": "max(up{job=\"macmini-llama\"})",
           "refId": "A"
         }
       ],
@@ -282,7 +282,7 @@
     },
     {
       "type": "row",
-      "title": "Models",
+      "title": "llama-server (default model)",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -294,9 +294,397 @@
       "id": 8
     },
     {
+      "type": "stat",
+      "title": "Requests running",
+      "description": "Requests a slot is working on now. The box has one slot per concurrent conversation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(llamacpp:requests_processing{job=\"macmini-llama\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "id": 9
+    },
+    {
+      "type": "stat",
+      "title": "Requests waiting",
+      "description": "Requests queued because every slot is busy. The MacMiniLlamaQueue ticket fires after 10 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(llamacpp:requests_deferred{job=\"macmini-llama\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "id": 10
+    },
+    {
+      "type": "stat",
+      "title": "Prompt from cache, 1 h",
+      "description": "Share of prompt tokens a slot already held, so they were not read again. High means each conversation keeps its own slot; a drop means slots are being pushed out.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(llamacpp:prompt_tokens_cached_total{job=\"macmini-llama\"}[1h])) / (sum(increase(llamacpp:prompt_tokens_cached_total{job=\"macmini-llama\"}[1h])) + sum(increase(llamacpp:prompt_tokens_total{job=\"macmini-llama\"}[1h])))",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "id": 11
+    },
+    {
+      "type": "stat",
+      "title": "Longest prompt",
+      "description": "The most tokens one request has held since the server started.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(llamacpp:n_tokens_max{job=\"macmini-llama\"})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens per second",
+      "description": "Averaged over 5 minutes, idle time included.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(llamacpp:prompt_tokens_total{job=\"macmini-llama\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "prompt read (new tokens)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(llamacpp:prompt_tokens_cached_total{job=\"macmini-llama\"}[5m]))",
+          "refId": "B",
+          "legendFormat": "prompt from cache"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(llamacpp:tokens_predicted_total{job=\"macmini-llama\"}[5m]))",
+          "refId": "C",
+          "legendFormat": "generated"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "id": 13
+    },
+    {
+      "type": "timeseries",
+      "title": "Speed while working",
+      "description": "Tokens per second of busy time, as llama-server reports it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(llamacpp:prompt_tokens_seconds{job=\"macmini-llama\"})",
+          "refId": "A",
+          "legendFormat": "prompt read"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(llamacpp:predicted_tokens_seconds{job=\"macmini-llama\"})",
+          "refId": "B",
+          "legendFormat": "generation"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "id": 14
+    },
+    {
+      "type": "timeseries",
+      "title": "Slots",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(llamacpp:requests_processing{job=\"macmini-llama\"})",
+          "refId": "A",
+          "legendFormat": "running"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(llamacpp:requests_deferred{job=\"macmini-llama\"})",
+          "refId": "B",
+          "legendFormat": "waiting"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(llamacpp:n_busy_slots_per_decode{job=\"macmini-llama\"})",
+          "refId": "C",
+          "legendFormat": "busy slots per decode step"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 6
+      },
+      "id": 15
+    },
+    {
+      "type": "row",
+      "title": "Models",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "id": 16
+    },
+    {
       "type": "table",
       "title": "Loaded models",
-      "description": "From the box's /api/ps, polled every 15 s.",
+      "description": "Ollama models, from the box's /api/ps, polled every 15 s. The default model runs on llama-server and is not listed here.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -318,16 +706,16 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 25,
         "w": 12,
         "h": 8
       },
-      "id": 9
+      "id": 17
     },
     {
       "type": "timeseries",
       "title": "Loaded models over time",
-      "description": "1 while a model is in memory. Gaps of the resident line are evictions.",
+      "description": "1 while an Ollama model is in memory (research models load on demand; the default model is on llama-server).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -373,11 +761,11 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 6,
+        "y": 25,
         "w": 12,
         "h": 8
       },
-      "id": 10
+      "id": 18
     },
     {
       "type": "timeseries",
@@ -437,11 +825,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 33,
         "w": 24,
         "h": 6
       },
-      "id": 11
+      "id": 19
     },
     {
       "type": "row",
@@ -450,11 +838,11 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 39,
         "w": 24,
         "h": 1
       },
-      "id": 12
+      "id": 20
     },
     {
       "type": "timeseries",
@@ -541,11 +929,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 40,
         "w": 12,
         "h": 8
       },
-      "id": 13
+      "id": 21
     },
     {
       "type": "timeseries",
@@ -605,11 +993,11 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 40,
         "w": 12,
         "h": 8
       },
-      "id": 14
+      "id": 22
     },
     {
       "type": "row",
@@ -618,11 +1006,11 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 48,
         "w": 24,
         "h": 1
       },
-      "id": 15
+      "id": 23
     },
     {
       "type": "timeseries",
@@ -682,11 +1070,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 49,
         "w": 8,
         "h": 8
       },
-      "id": 16
+      "id": 24
     },
     {
       "type": "timeseries",
@@ -746,11 +1134,11 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 30,
+        "y": 49,
         "w": 8,
         "h": 8
       },
-      "id": 17
+      "id": 25
     },
     {
       "type": "timeseries",
@@ -810,11 +1198,11 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 30,
+        "y": 49,
         "w": 8,
         "h": 8
       },
-      "id": 18
+      "id": 26
     },
     {
       "type": "row",
@@ -823,11 +1211,11 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 57,
         "w": 24,
         "h": 1
       },
-      "id": 19
+      "id": 27
     },
     {
       "type": "timeseries",
@@ -878,11 +1266,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 58,
         "w": 12,
         "h": 8
       },
-      "id": 20
+      "id": 28
     },
     {
       "type": "timeseries",
@@ -942,11 +1330,11 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 39,
+        "y": 58,
         "w": 12,
         "h": 8
       },
-      "id": 21
+      "id": 29
     }
   ],
   "links": [

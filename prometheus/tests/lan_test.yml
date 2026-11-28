@@ -23,6 +23,36 @@ tests:
             exp_annotations:
               summary: Prometheus cannot scrape the loki target.
 
+  # The Mac mini's llama-server is stopped by a battery run: no ticket while the run lasts; other jobs still fire.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="macmini-llama", instance="192.0.2.25:8090"}'
+        values: '0x20'
+      - series: 'up{job="loki", instance="loki:3100"}'
+        values: '0x20'
+      - series: 'battery_run_active{host="macmini", arm="a"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: loki, instance: "loki:3100"}
+            exp_annotations:
+              summary: Prometheus cannot scrape the loki target.
+
+  # Without a battery run, llama-server down is a ticket like any other target.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="macmini-llama", instance="192.0.2.25:8090"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: macmini-llama, instance: "192.0.2.25:8090"}
+            exp_annotations:
+              summary: Prometheus cannot scrape the macmini-llama target.
+
   # A host stops answering ping: a ticket after 3 minutes; a host that answers stays quiet.
   - interval: 1m
     input_series:

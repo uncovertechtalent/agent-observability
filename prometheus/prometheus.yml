@@ -80,9 +80,10 @@ scrape_configs:
     static_configs:
       - targets: ["host.docker.internal:9835"]
 
-  # The Mac mini LLM box: node_exporter, macmon (Apple Silicon: memory pressure, temperatures, power) and
-  # its Ollama through ollama-exporter-macmini (compose profile "macmini"). All three read git-ignored target
-  # files (targets/macmini-*.local.yml), so a stack without the box has no targets and no alerts.
+  # The Mac mini LLM box: node_exporter, macmon (Apple Silicon: memory pressure, temperatures, power), its
+  # Ollama through ollama-exporter-macmini (compose profile "macmini"), and the llama-server that serves its
+  # default model (llama.cpp's own /metrics, started with --metrics). All read git-ignored target files
+  # (targets/macmini-*.local.yml), so a stack without the box has no targets and no alerts.
   # Rules: rules/macmini.yml.
   - job_name: macmini-node
     file_sd_configs:
@@ -93,6 +94,9 @@ scrape_configs:
   - job_name: macmini-ollama
     file_sd_configs:
       - files: [/etc/prometheus/targets/macmini-ollama.local.yml]
+  - job_name: macmini-llama
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/macmini-llama.local.yml]
 
   # Per-container CPU, memory, network and disk from cAdvisor.
   - job_name: cadvisor

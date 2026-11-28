@@ -191,13 +191,15 @@ def local_llm():
 MM_NODE = 'job="macmini-node"'
 MM_MON = 'job="macmini-macmon"'
 MM_OLLAMA = 'job="macmini-ollama"'
+MM_LLAMA = 'job="macmini-llama"'
 
 
 def macmini():
-    """The Mac mini LLM box: is it up, is the resident model loaded, memory pressure, disk, heat, models.
+    """The Mac mini LLM box: is it up, llama-server and its slots, memory pressure, disk, heat, Ollama models.
 
     Sources: node_exporter and macmon on the box (jobs macmini-node, macmini-macmon), its Ollama through
-    ollama-exporter-macmini (job macmini-ollama), and the LAN probes of its other services (lan-services
+    ollama-exporter-macmini (job macmini-ollama), the llama-server that serves the default model (job
+    macmini-llama, llama.cpp's own /metrics), and the LAN probes of its other services (lan-services
     targets whose name starts with macmini). Decode speed per call comes from the stance battery's run
     records (client/battery) and sits on the battery dashboard too. Internal: model names are shown.
     """
@@ -208,21 +210,49 @@ def macmini():
         L.place(stat("Exporter up", f"max(up{{{MM_NODE}}})", "bool_yes_no",
                      description="node_exporter on the box answers the scrape."), 4, 4),
         L.place(stat("Ollama up", f"max(ollama_up{{{MM_OLLAMA}}})", "bool_yes_no"), 4, 4),
-        L.place(stat("Resident loaded", f"max(ollama_resident_loaded{{{MM_OLLAMA}}})", "bool_yes_no",
-                     description="The model the box's supervisor keeps loaded (MACMINI_OLLAMA_RESIDENT) is in /api/ps. "
-                                 "A battery run may evict it on purpose."), 4, 4),
+        L.place(stat("llama-server up", f"max(up{{{MM_LLAMA}}})", "bool_yes_no",
+                     description="The llama-server that keeps the default model loaded answers /metrics. "
+                                 "A battery run stops it on purpose (pause switch on the box)."), 4, 4),
         L.place(stat("Memory pressure", f"max(macmon_memory_pressure_level{{{MM_MON}}})",
                      description="macOS pressure level: 1 normal, 2 warning, 4 critical."), 4, 4),
         L.place(stat("RAM used", f"max(macmon_memory_ram_used_bytes{{{MM_MON}}}) / max(macmon_memory_ram_total_bytes{{{MM_MON}}})",
                      "percentunit", decimals=0), 4, 4),
         L.place(stat("Uptime", f"max(macmon_uptime_seconds{{{MM_MON}}})", "s", decimals=0), 4, 4),
 
+        L.row("llama-server (default model)"),
+        L.place(stat("Requests running", f"sum(llamacpp:requests_processing{{{MM_LLAMA}}})",
+                     description="Requests a slot is working on now. The box has one slot per concurrent conversation."), 6, 4),
+        L.place(stat("Requests waiting", f"sum(llamacpp:requests_deferred{{{MM_LLAMA}}})",
+                     description="Requests queued because every slot is busy. The MacMiniLlamaQueue ticket fires after 10 minutes."), 6, 4),
+        L.place(stat("Prompt from cache, 1 h",
+                     f"sum(increase(llamacpp:prompt_tokens_cached_total{{{MM_LLAMA}}}[1h]))"
+                     f" / (sum(increase(llamacpp:prompt_tokens_cached_total{{{MM_LLAMA}}}[1h]))"
+                     f" + sum(increase(llamacpp:prompt_tokens_total{{{MM_LLAMA}}}[1h])))", "percentunit", decimals=0,
+                     description="Share of prompt tokens a slot already held, so they were not read again. "
+                                 "High means each conversation keeps its own slot; a drop means slots are being pushed out."), 6, 4),
+        L.place(stat("Longest prompt", f"max(llamacpp:n_tokens_max{{{MM_LLAMA}}})",
+                     description="The most tokens one request has held since the server started."), 6, 4),
+        L.place(timeseries("Tokens per second", [
+            (f"sum(rate(llamacpp:prompt_tokens_total{{{MM_LLAMA}}}[5m]))", "prompt read (new tokens)"),
+            (f"sum(rate(llamacpp:prompt_tokens_cached_total{{{MM_LLAMA}}}[5m]))", "prompt from cache"),
+            (f"sum(rate(llamacpp:tokens_predicted_total{{{MM_LLAMA}}}[5m]))", "generated"),
+        ], description="Averaged over 5 minutes, idle time included."), 12, 8),
+        L.place(timeseries("Speed while working", [
+            (f"max(llamacpp:prompt_tokens_seconds{{{MM_LLAMA}}})", "prompt read"),
+            (f"max(llamacpp:predicted_tokens_seconds{{{MM_LLAMA}}})", "generation"),
+        ], description="Tokens per second of busy time, as llama-server reports it."), 12, 8),
+        L.place(timeseries("Slots", [
+            (f"sum(llamacpp:requests_processing{{{MM_LLAMA}}})", "running"),
+            (f"sum(llamacpp:requests_deferred{{{MM_LLAMA}}})", "waiting"),
+            (f"max(llamacpp:n_busy_slots_per_decode{{{MM_LLAMA}}})", "busy slots per decode step"),
+        ]), 24, 6),
+
         L.row("Models"),
         L.place(table("Loaded models", f"ollama_loaded_model_bytes{{{MM_OLLAMA}, kind=\"total\"}}",
-                      description="From the box's /api/ps, polled every 15 s."), 12, 8),
+                      description="Ollama models, from the box's /api/ps, polled every 15 s. The default model runs on llama-server and is not listed here."), 12, 8),
         L.place(timeseries("Loaded models over time", [
             (f"ollama_loaded_model_info{{{MM_OLLAMA}}}", "{{model}}"),
-        ], description="1 while a model is in memory. Gaps of the resident line are evictions."), 12, 8),
+        ], description="1 while an Ollama model is in memory (research models load on demand; the default model is on llama-server)."), 12, 8),
         L.place(timeseries("Services on the box", [
             (f"probe_success{{job=\"lan-services\", {mm_probe}}}", "{{name}}"),
             (f"probe_success{{job=\"lan-icmp\", {mm_probe}}}", "ping"),
@@ -266,7 +296,7 @@ def macmini():
         ], "Bps"), 12, 8),
     ]
     d = dashboard("macmini", "Mac mini LLM box",
-                  "The local-model box: up, the resident model, memory pressure, disk, heat. Internal; never shared.",
+                  "The local-model box: up, llama-server and its slots, Ollama models, memory pressure, disk, heat. Internal; never shared.",
                   p, refresh="1m", time_from="now-24h")
     d["tags"] += ["ai-ops"]
     return d
