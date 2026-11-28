@@ -31,7 +31,7 @@ groups:
       # llama-server queues a request when every slot is busy (llamacpp:requests_deferred). A few seconds of
       # queue is normal while two agents overlap; held for 10 minutes the box needs another slot or fewer clients.
       - alert: MacMiniLlamaQueue
-        expr: max(llamacpp:requests_deferred{job="macmini-llama"}) > 0
+        expr: max by (job) (llamacpp:requests_deferred{job="macmini-llama"}) > 0
         for: 10m
         labels: {severity: ticket, area: ai}
         annotations:

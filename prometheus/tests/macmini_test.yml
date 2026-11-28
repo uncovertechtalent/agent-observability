@@ -102,9 +102,12 @@ tests:
       - eval_time: 4m
         alertname: MacMiniLlamaQueue
         exp_alerts: []
+      - eval_time: 14m
+        alertname: MacMiniLlamaQueue
+        exp_alerts: []
       - eval_time: 18m
         alertname: MacMiniLlamaQueue
         exp_alerts:
-          - exp_labels: {severity: ticket, area: ai}
+          - exp_labels: {severity: ticket, area: ai, job: macmini-llama}
             exp_annotations:
               summary: Requests have been waiting for a free llama-server slot on the Mac mini for 10 minutes.

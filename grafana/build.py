@@ -195,7 +195,7 @@ MM_LLAMA = 'job="macmini-llama"'
 
 
 def macmini():
-    """The Mac mini LLM box: is it up, is the resident model loaded, memory pressure, disk, heat, models.
+    """The Mac mini LLM box: is it up, llama-server and its slots, memory pressure, disk, heat, Ollama models.
 
     Sources: node_exporter and macmon on the box (jobs macmini-node, macmini-macmon), its Ollama through
     ollama-exporter-macmini (job macmini-ollama), the llama-server that serves the default model (job
@@ -252,7 +252,7 @@ def macmini():
                       description="Ollama models, from the box's /api/ps, polled every 15 s. The default model runs on llama-server and is not listed here."), 12, 8),
         L.place(timeseries("Loaded models over time", [
             (f"ollama_loaded_model_info{{{MM_OLLAMA}}}", "{{model}}"),
-        ], description="1 while a model is in memory. Gaps of the resident line are evictions."), 12, 8),
+        ], description="1 while an Ollama model is in memory (research models load on demand; the default model is on llama-server)."), 12, 8),
         L.place(timeseries("Services on the box", [
             (f"probe_success{{job=\"lan-services\", {mm_probe}}}", "{{name}}"),
             (f"probe_success{{job=\"lan-icmp\", {mm_probe}}}", "ping"),

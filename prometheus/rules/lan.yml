@@ -12,9 +12,13 @@ groups:
     rules:
       # Any scrape target of any job. The pager and the Ollama proxy have their own page (alerting.yml,
       # alerts.yml). A probe job's "up" is the blackbox exporter answering, so a dead exporter shows here
-      # while the probes behind it go silent.
+      # while the probes behind it go silent. A stance battery run on the Mac mini stops its llama-server on
+      # purpose (pause switch), so that job is muted while battery_run_active{host="macmini"} is 1 (pushed by
+      # client/battery; absent on stacks without the box, where the unless changes nothing).
       - alert: ScrapeTargetDown
-        expr: up{job!~"pager|ollama-exporter"} == 0
+        expr: |
+          up{job!~"pager|ollama-exporter"} == 0
+          unless on(job) label_replace(max(battery_run_active{host="macmini"}) == 1, "job", "macmini-llama", "", "")
         for: 5m
         labels: {severity: ticket}
         annotations:

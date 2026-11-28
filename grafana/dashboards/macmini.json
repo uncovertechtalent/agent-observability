@@ -715,7 +715,7 @@
     {
       "type": "timeseries",
       "title": "Loaded models over time",
-      "description": "1 while a model is in memory. Gaps of the resident line are evictions.",
+      "description": "1 while an Ollama model is in memory (research models load on demand; the default model is on llama-server).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
