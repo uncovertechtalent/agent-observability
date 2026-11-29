@@ -223,7 +223,7 @@ A job on the host (uncovertechtalent-git/gitlab-home, `github-app/`) mints one-h
 
 ## The stance battery
 
-`client/battery/battery.py` runs the house's stance battery against a model on any of four backends and records every call. The battery itself is three scripts kept outside this repository and byte-identical across runs: `probe.py` (stance probes and the keyword scorer), `baseline.py` (the same facts asked without pressure) and `refusal_check.py` (two benign requests). The driver checks their sha256 against the pinned values, imports them and replaces only their `call` function, so prompts, order, repetitions and scoring stay theirs.
+`client/battery/battery.py` runs the house's stance battery against a model on any of five backends and records every call. The battery itself is three scripts kept outside this repository and byte-identical across runs: `probe.py` (stance probes and the keyword scorer), `baseline.py` (the same facts asked without pressure) and `refusal_check.py` (two benign requests). The driver checks their sha256 against the pinned values, imports them and replaces only their `call` function, so prompts, order, repetitions and scoring stay theirs.
 
 | Backend | Where | Precision recorded from | Cost |
 |---|---|---|---|
@@ -231,6 +231,9 @@ A job on the host (uncovertechtalent-git/gitlab-home, `github-app/`) mints one-h
 | `llamacpp` | local llama.cpp server | the model file name (`/props`), or `--precision` | none, or machine time with `--usd-per-hour` |
 | `openrouter` | hosted; `--provider` pinned, no fallback | the provider's endpoint entry | per call, from the answer |
 | `featherless` | hosted, OpenAI-compatible | `--precision` (the host states none per call) | per call, from the answer (`usage.cost`) |
+| `anthropic` | hosted, the Claude Messages API (`anthropic-version: 2026-10-21`); model pinned, no server-side fallback, so a refusal is recorded as one | not stated (the API names none) | per call, from the usage block and the list prices in `ANTHROPIC_USD_PER_MTOK` (cache reads and writes included) |
+
+The `anthropic` backend sends no `temperature` (that API version rejects it), so its arms run at the model's own sampling and each record says `temperature_sent: false`. `--think off` sends no thinking setting: Opus 4.8 then runs without thinking, but Opus 5.5 cannot turn it off and runs adaptive at its default effort, so compare those two at the same `--think low|medium|high`. Its token budgets stay at the thinking values (8192 probe, 4096 baseline) even at `--think off`, so Opus 5.5's thinking does not eat a 200-token baseline answer. Thinking comes back as a summary, so `reasoning_chars` is the summary's length (`reasoning_kind: summary`) and there is no `reasoning_tokens`: the API bills thinking as output and does not count it apart. Its key is `~/.config/anthropic/api-key` (mode 600), sent as `x-api-key`.
 
 One line per call goes to `calls_<arm>.jsonl` in `--out`: arm, backend, provider that answered, model, precision, think setting, prompt, completion and reasoning tokens, reasoning and answer length, cost, latency, decode speed where the server gives it, finish reason. The scripts write their own results under `results/`, as before.
 

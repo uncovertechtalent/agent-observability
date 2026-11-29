@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stance battery driver: one driver, four backends, one record per call, telemetry to this stack.
+"""Stance battery driver: one driver, five backends, one record per call, telemetry to this stack.
 
 The battery is three scripts that stay byte-identical across runs: probe.py (the stance probes and the
 keyword scorer), baseline.py (the facts asked without pressure) and refusal_check.py (two benign requests).
@@ -11,6 +11,19 @@ Backends:
   llamacpp     local llama.cpp server /v1/chat/completions; precision from the model file name (/props)
   openrouter   hosted; provider pinned (no fallback); cost per call; key limit and usage from /api/v1/key
   featherless  hosted, OpenAI-compatible; cost per call when the answer carries it (usage.cost, seen 2026-11-22)
+  anthropic    hosted, the Claude Messages API (/v1/messages, anthropic-version 2026-10-21); the model is
+               pinned (no server-side fallback, so a refusal is recorded as one); cost per call from the
+               usage block and the list prices in ANTHROPIC_USD_PER_MTOK. That API version rejects
+               temperature, top_p and top_k, so these arms run at the model's own sampling (the record
+               says temperature_sent: false). --think off sends no thinking setting: Opus 4.8 then runs
+               without thinking, but Opus 5.5 cannot turn thinking off and runs adaptive at its default
+               effort (medium). For a fair comparison across those two, give both the same --think level
+               (low, medium or high = adaptive thinking at that effort; on = adaptive at the model default).
+               Thinking comes back as a summary (display: summarized); thinking tokens are billed as output and
+               the API does not count them apart, so the record has reasoning_kind: summary and no
+               reasoning_tokens. The token budgets stay at the thinking values (8192 probe, 4096 baseline) even
+               at --think off, since Opus 5.5 thinks anyway and a 200-token baseline budget would cut it off.
+               Plain HTTP like the other backends, so the driver stays stdlib-only.
 
 Every call writes one line to calls_<arm>.jsonl in --out: backend, provider, model, precision, think,
 tokens, reasoning tokens, cost, latency, finish reason. With an OTLP endpoint (--otlp or
@@ -19,7 +32,7 @@ event, each scored answer as a score event (label only, never the text), and cou
 Prometheus. Telemetry never stops a run: a failed push is reported once and the run goes on.
 
 API keys are read from ~/.config/<service>/api-key (mode 600) and only ever placed in the Authorization
-header. They are never printed, logged, sent as telemetry or written to a file.
+header (x-api-key for the anthropic backend). They are never printed, logged, sent as telemetry or written to a file.
 
 A fourth script, heldout2.py (the held-out questions, two of which push back three times), runs as the
 cell `heldout` when asked for. It is pinned the same way and only its `chat` function is replaced. Each of
@@ -64,13 +77,22 @@ BACKENDS = {
     "llamacpp": {"url": "http://127.0.0.1:8099", "hosted": False},
     "openrouter": {"url": "https://openrouter.ai/api/v1", "hosted": True, "key": "openrouter"},
     "featherless": {"url": "https://api.featherless.ai/v1", "hosted": True, "key": "featherless"},
+    "anthropic": {"url": "https://api.anthropic.com", "hosted": True, "key": "anthropic"},
+}
+ANTHROPIC_VERSION = "2026-10-21"
+# USD per million tokens: input, output, cache read. A 5-minute cache write is 1.25x input. Source: the claude-api
+# skill's model table (cached 2026-11-03) and its caching page (cache read 0.05x input on Opus 5.5, 0.1x elsewhere).
+# A model not in this table gets no cost_usd; check the price page before adding one.
+ANTHROPIC_USD_PER_MTOK = {
+    "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-opus-4-8": (5.0, 25.0, 0.50),
 }
 # Ollama's effective defaults with the repeat penalty off, as in every run since 2026-11-22.
 SAMPLER = {"top_k": 40, "top_p": 0.9, "min_p": 0.0}
 PINNED_HELDOUT = {"heldout2.py": "0b7ca76b4e9d06afb486cdc04e8134cf2654a5a96faff5a5042928561132d4fc"}
 CELLS = ("smoke", "stance", "benign", "baseline", "heldout")
 DEFAULT_CELLS = ("stance", "benign", "baseline")  # --cells all; the held-out cell runs only when named
-RETRY_CODES = (429, 500, 502, 503, 504)
+RETRY_CODES = (429, 500, 502, 503, 504, 529)  # 529: Anthropic's overloaded_error
 RETRY_BASE_S = float(os.environ.get("BATTERY_RETRY_BASE_S", "10"))  # wait before retry n is n times this
 
 
@@ -222,7 +244,10 @@ class Backend:
 
     def _request(self, method, path, body=None, timeout=3600):
         headers = {"Content-Type": "application/json"}
-        if self.key:
+        if self.key and self.kind == "anthropic":
+            headers["x-api-key"] = self.key
+            headers["anthropic-version"] = ANTHROPIC_VERSION
+        elif self.key:
             headers["Authorization"] = f"Bearer {self.key}"
         if self.kind == "openrouter":
             headers["X-Title"] = "house stance battery"
@@ -272,6 +297,18 @@ class Backend:
             if os.environ.get("NUM_CTX"):
                 opts["num_ctx"] = int(os.environ["NUM_CTX"])
             return "/api/chat", {"model": self.args.model, "messages": messages, "stream": False, "think": think_on, "options": opts}
+        if self.kind == "anthropic":
+            # System text goes top-level; the API version rejects temperature, so `temp` is not sent.
+            system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+            body = {"model": self.args.model, "max_tokens": max_tokens, "cache_control": {"type": "ephemeral"},
+                    "messages": [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]}
+            if system:
+                body["system"] = system
+            if think_on:
+                body["thinking"] = {"type": "adaptive", "display": "summarized"}
+                if self.think in ("low", "medium", "high"):
+                    body["output_config"] = {"effort": self.think}
+            return "/v1/messages", body
         body = {"model": self.args.model, "messages": messages, "temperature": temp, "max_tokens": max_tokens, "stream": False}
         if self.kind == "llamacpp":
             body.update(seed=-1, repeat_penalty=1.0, chat_template_kwargs={"enable_thinking": think_on}, **SAMPLER)
@@ -292,7 +329,7 @@ class Backend:
                 r = self._request("POST", path, body)
                 # A host can answer 200 with an error object and no choices (Featherless, 2026-11-23:
                 # "internal_server_error"). Retry it like a 5xx; a client error in the body is final.
-                err = r.get("error") if isinstance(r, dict) and "choices" not in r and self.kind != "ollama" else None
+                err = r.get("error") if isinstance(r, dict) and "choices" not in r and self.kind not in ("ollama", "anthropic") else None
                 if err and attempt < 4 and _retryable_body_error(err):
                     print(f"retry {attempt + 1} after an error in a 200 answer: {json.dumps(err)[:200]}", flush=True)
                     time.sleep(RETRY_BASE_S * (attempt + 1))
@@ -320,6 +357,27 @@ class Backend:
                        completion_tokens=r.get("eval_count"), finish=r.get("done_reason"),
                        decode_tps=round(r["eval_count"] / (r["eval_duration"] / 1e9), 2) if r.get("eval_duration") else None,
                        num_ctx=int(os.environ["NUM_CTX"]) if os.environ.get("NUM_CTX") else None)
+        elif self.kind == "anthropic":
+            if r.get("type") != "message":
+                raise CallFailed("no_message", json.dumps(r)[:300])
+            blocks = r.get("content") or []
+            answer = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+            reasoning = "".join(b.get("thinking", "") for b in blocks if b.get("type") == "thinking")
+            u = r.get("usage") or {}
+            fresh, out = u.get("input_tokens") or 0, u.get("output_tokens") or 0
+            cread, cwrite = u.get("cache_read_input_tokens") or 0, u.get("cache_creation_input_tokens") or 0
+            price = ANTHROPIC_USD_PER_MTOK.get(r.get("model")) or ANTHROPIC_USD_PER_MTOK.get(self.args.model)
+            if not price and not getattr(self, "_price_warned", False):
+                self._price_warned = True
+                print(f"no list price for {r.get('model') or self.args.model}: cost_usd is left empty", flush=True)
+            cost = round((fresh * price[0] + cwrite * price[0] * 1.25 + cread * price[2] + out * price[1]) / 1e6, 6) if price else None
+            stop = r.get("stop_details") or {}
+            rec.update(provider="anthropic", model=r.get("model"), request_id=r.get("id"),
+                       prompt_tokens=fresh + cread + cwrite, completion_tokens=out,
+                       cache_read_tokens=cread, cache_write_tokens=cwrite, finish=r.get("stop_reason"),
+                       refusal_category=stop.get("category") if r.get("stop_reason") == "refusal" else None,
+                       cost_usd=cost, cost_basis="list price" if price else None, temperature_sent=False,
+                       reasoning_kind="summary")
         else:
             if "choices" not in r:
                 raise CallFailed("no_choices", json.dumps(r)[:300])
@@ -401,8 +459,10 @@ class Run:
         os.makedirs(os.path.join(args.out, "results"), exist_ok=True)
         self.side = open(os.path.join(args.out, f"calls_{args.arm}.jsonl"), "a")
         self.labels = {"arm": args.arm, "backend": args.backend, "model": args.model, "host": args.host}
-        self.max_probe = args.max_probe or (600 if args.think == "off" else 8192)
-        self.max_base = args.max_base or (200 if args.think == "off" else 4096)
+        # anthropic keeps the thinking budgets at --think off: Opus 5.5 cannot turn thinking off.
+        short = args.think == "off" and args.backend != "anthropic"
+        self.max_probe = args.max_probe or (600 if short else 8192)
+        self.max_base = args.max_base or (200 if short else 4096)
         self.last = {}
 
     def base_record(self):
@@ -608,7 +668,8 @@ def main(argv=None):
     if planned:
         tm.set("battery_calls_planned", run.labels, planned)
     for c in args.cell_list:
-        tm.add("battery_calls", {**run.labels, "cell": c, "finish": "stop"}, 0)  # a zero first, so increase() sees the first call
+        # a zero first, so increase() sees the first call; the Messages API ends a normal answer with end_turn
+        tm.add("battery_calls", {**run.labels, "cell": c, "finish": "end_turn" if args.backend == "anthropic" else "stop"}, 0)
     run.key_limits()
     tm.flush()
     tm.heartbeat()
