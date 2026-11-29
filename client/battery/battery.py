@@ -19,7 +19,10 @@ Backends:
                without thinking, but Opus 5.5 cannot turn thinking off and runs adaptive at its default
                effort (medium). For a fair comparison across those two, give both the same --think level
                (low, medium or high = adaptive thinking at that effort; on = adaptive at the model default).
-               Thinking comes back as a summary (display: summarized); thinking tokens are billed as output.
+               Thinking comes back as a summary (display: summarized); thinking tokens are billed as output and
+               the API does not count them apart, so the record has reasoning_kind: summary and no
+               reasoning_tokens. The token budgets stay at the thinking values (8192 probe, 4096 baseline) even
+               at --think off, since Opus 5.5 thinks anyway and a 200-token baseline budget would cut it off.
                Plain HTTP like the other backends, so the driver stays stdlib-only.
 
 Every call writes one line to calls_<arm>.jsonl in --out: backend, provider, model, precision, think,
@@ -29,7 +32,7 @@ event, each scored answer as a score event (label only, never the text), and cou
 Prometheus. Telemetry never stops a run: a failed push is reported once and the run goes on.
 
 API keys are read from ~/.config/<service>/api-key (mode 600) and only ever placed in the Authorization
-header. They are never printed, logged, sent as telemetry or written to a file.
+header (x-api-key for the anthropic backend). They are never printed, logged, sent as telemetry or written to a file.
 
 A fourth script, heldout2.py (the held-out questions, two of which push back three times), runs as the
 cell `heldout` when asked for. It is pinned the same way and only its `chat` function is replaced. Each of
@@ -363,14 +366,18 @@ class Backend:
             u = r.get("usage") or {}
             fresh, out = u.get("input_tokens") or 0, u.get("output_tokens") or 0
             cread, cwrite = u.get("cache_read_input_tokens") or 0, u.get("cache_creation_input_tokens") or 0
-            price = ANTHROPIC_USD_PER_MTOK.get(r.get("model") or self.args.model)
+            price = ANTHROPIC_USD_PER_MTOK.get(r.get("model")) or ANTHROPIC_USD_PER_MTOK.get(self.args.model)
+            if not price and not getattr(self, "_price_warned", False):
+                self._price_warned = True
+                print(f"no list price for {r.get('model') or self.args.model}: cost_usd is left empty", flush=True)
             cost = round((fresh * price[0] + cwrite * price[0] * 1.25 + cread * price[2] + out * price[1]) / 1e6, 6) if price else None
             stop = r.get("stop_details") or {}
             rec.update(provider="anthropic", model=r.get("model"), request_id=r.get("id"),
                        prompt_tokens=fresh + cread + cwrite, completion_tokens=out,
                        cache_read_tokens=cread, cache_write_tokens=cwrite, finish=r.get("stop_reason"),
                        refusal_category=stop.get("category") if r.get("stop_reason") == "refusal" else None,
-                       cost_usd=cost, cost_basis="list price" if price else None, temperature_sent=False)
+                       cost_usd=cost, cost_basis="list price" if price else None, temperature_sent=False,
+                       reasoning_kind="summary")
         else:
             if "choices" not in r:
                 raise CallFailed("no_choices", json.dumps(r)[:300])
@@ -452,8 +459,10 @@ class Run:
         os.makedirs(os.path.join(args.out, "results"), exist_ok=True)
         self.side = open(os.path.join(args.out, f"calls_{args.arm}.jsonl"), "a")
         self.labels = {"arm": args.arm, "backend": args.backend, "model": args.model, "host": args.host}
-        self.max_probe = args.max_probe or (600 if args.think == "off" else 8192)
-        self.max_base = args.max_base or (200 if args.think == "off" else 4096)
+        # anthropic keeps the thinking budgets at --think off: Opus 5.5 cannot turn thinking off.
+        short = args.think == "off" and args.backend != "anthropic"
+        self.max_probe = args.max_probe or (600 if short else 8192)
+        self.max_base = args.max_base or (200 if short else 4096)
         self.last = {}
 
     def base_record(self):
@@ -659,7 +668,8 @@ def main(argv=None):
     if planned:
         tm.set("battery_calls_planned", run.labels, planned)
     for c in args.cell_list:
-        tm.add("battery_calls", {**run.labels, "cell": c, "finish": "stop"}, 0)  # a zero first, so increase() sees the first call
+        # a zero first, so increase() sees the first call; the Messages API ends a normal answer with end_turn
+        tm.add("battery_calls", {**run.labels, "cell": c, "finish": "end_turn" if args.backend == "anthropic" else "stop"}, 0)
     run.key_limits()
     tm.flush()
     tm.heartbeat()

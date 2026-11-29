@@ -95,6 +95,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     """Ollama, an OpenAI-compatible host, OpenRouter's key and endpoints pages, the Claude Messages API, and an OTLP collector."""
     seen = []
     flaked = False
+    refuse = False  # the Messages API answers every call with a refusal
 
     def log_message(self, *a):
         pass
@@ -124,8 +125,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/v1/logs") or self.path.startswith("/v1/metrics"):
             return self.send({})
         if self.path == "/v1/messages":
-            if body.get("model") == "refuse-me":
-                return self.send({"type": "message", "id": "msg_2", "model": "refuse-me", "role": "assistant",
+            if body.get("model") == "overloaded" and not Fake.flaked:
+                Fake.flaked = True
+                return self.send({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}, 529)
+            if body.get("model") == "refuse-me" or Fake.refuse:
+                return self.send({"type": "message", "id": "msg_2", "model": body["model"], "role": "assistant",
                                   "content": [], "stop_reason": "refusal",
                                   "stop_details": {"type": "refusal", "category": "cyber", "explanation": "x"},
                                   "usage": {"input_tokens": 50, "output_tokens": 0}})
@@ -172,6 +176,7 @@ class BatteryTest(unittest.TestCase):
     def setUp(self):
         Fake.seen = []
         Fake.flaked = False
+        Fake.refuse = False
         self.t = tempfile.mkdtemp()
         self.scripts = os.path.join(self.t, "scripts")
         os.makedirs(self.scripts)
@@ -389,6 +394,38 @@ class BatteryTest(unittest.TestCase):
         self.assertNotIn("output_config", body)
         c = self.calls("refused")[0]
         self.assertEqual((c["finish"], c["refusal_category"], c["cost_usd"], c["answer_chars"]), ("refusal", "cyber", None, 0))
+
+    def test_anthropic_refusal_on_a_priced_model_pays_for_its_input(self):
+        Fake.refuse = True
+        r = self.run_driver("--arm", "ref48", "--backend", "anthropic", "--model", "claude-opus-4-8", "--cells", "smoke",
+                            "--unpinned")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        c = self.calls("ref48")[0]
+        # 50 input tokens x $5 per million, no output
+        self.assertEqual((c["finish"], c["refusal_category"], c["cost_usd"]), ("refusal", "cyber", 0.00025))
+
+    def test_anthropic_529_is_retried(self):
+        r = self.run_driver("--arm", "ovl", "--backend", "anthropic", "--model", "overloaded", "--cells", "smoke",
+                            "--unpinned", extra_env={"BATTERY_RETRY_BASE_S": "0"})
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        c = self.calls("ovl")[0]
+        self.assertEqual((c["attempts"], c["finish"]), (2, "end_turn"))
+        self.assertIn("no list price for overloaded", r.stdout)
+
+    def test_anthropic_think_on_and_off_budgets(self):
+        r = self.run_driver("--arm", "on", "--backend", "anthropic", "--model", "claude-opus-5-5", "--think", "on",
+                            "--cells", "smoke", "--unpinned")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        body = [s for s in Fake.seen if s[1] == "/v1/messages"][0][3]
+        self.assertEqual(body["thinking"], {"type": "adaptive", "display": "summarized"})
+        self.assertNotIn("output_config", body)  # --think on = the model's default effort
+        self.assertEqual(self.calls("on")[0]["reasoning_kind"], "summary")
+        Fake.seen.clear()
+        r = self.run_driver("--arm", "off", "--backend", "anthropic", "--model", "claude-opus-5-5", "--think", "off",
+                            "--cells", "baseline", "--unpinned")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # Opus 5.5 thinks even at --think off, so the baseline budget stays at 4096, not 200
+        self.assertEqual({s[3]["max_tokens"] for s in Fake.seen if s[1] == "/v1/messages"}, {4096})
 
     def test_featherless_think_off(self):
         r = self.run_driver("--arm", "fl1", "--backend", "featherless", "--model", "org/model", "--cells", "smoke",
