@@ -170,3 +170,19 @@ groups:
         labels: {severity: ticket}
         annotations:
           summary: The cost and usage report has not been delivered to S3 for 36 hours; the exporter serves the last delivery.
+
+  # Tempo has a 2 GB memory limit. A runaway is killed inside it and restarted, which keeps the host up
+  # but stops trace storage without a sound; these two make that loop visible.
+  - name: tempo
+    rules:
+      - alert: TempoRestarting
+        expr: changes(process_start_time_seconds{job="tempo"}[30m]) > 2
+        labels: {severity: ticket}
+        annotations:
+          summary: Tempo restarted more than twice in 30 minutes, most likely at its 2 GB memory limit; traces are not being stored.
+      - alert: TempoDown
+        expr: up{job="tempo"} == 0
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: Prometheus cannot scrape Tempo; traces are not being stored.

@@ -84,6 +84,9 @@ services:
     # a few hundred MB; on 2026-12-01 it grew to about 30 GB per start and took the host down.
     mem_limit: 2g
     memswap_limit: 2g
+    environment:
+      # Tells the Go garbage collector about the cap, so it collects harder before the limit.
+      - GOMEMLIMIT=1600MiB
     depends_on: [prometheus]
     restart: unless-stopped
 
