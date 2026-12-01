@@ -76,8 +76,17 @@ services:
     volumes:
       - ./tempo:/etc/tempo:ro
       - tempo_data:/var/tempo
+    # Loopback only: Grafana and Prometheus reach Tempo over the compose network (tempo:3200),
+    # so nothing on the LAN needs the query API. It was published on all interfaces before.
     ports:
-      - "3200:3200"
+      - "127.0.0.1:3200:3200"
+    # A runaway Tempo is killed inside its own limit instead of exhausting the host. Normal use is
+    # a few hundred MB; on 2026-12-01 it grew to about 30 GB per start and took the host down.
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      # Tells the Go garbage collector about the cap, so it collects harder before the limit.
+      - GOMEMLIMIT=1600MiB
     depends_on: [prometheus]
     restart: unless-stopped
 

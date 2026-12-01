@@ -55,7 +55,7 @@ docker compose up -d --build
 | Prometheus | 9090 | Metrics, rules, alerts |
 | Alloy | 4317 / 4318 / 12345 | OTLP gRPC / HTTP / pipeline UI |
 | Loki | 3100 | Claude Code events |
-| Tempo | 3200 | Claude Code traces |
+| Tempo | 3200 (127.0.0.1 only) | Claude Code traces; memory limit 2 GB |
 | ollama-exporter | 11435 | Metering proxy in front of Ollama |
 | ollama-exporter-macmini | 11435 (compose network only) | The Mac mini's Ollama: loaded models and the resident, from `/api/ps` |
 | deploy-exporter | 9201 | Website deploy runs to Loki, latest state as metrics |
