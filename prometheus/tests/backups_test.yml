@@ -114,3 +114,18 @@ tests:
           - exp_labels: {severity: ticket, name: pihole-sync.timer}
             exp_annotations:
               summary: The Pi-hole record sync (pihole-sync.timer) has not triggered for 2 hours.
+
+  # The target goes down at 30 h with the last marker 30 h old: no new samples, the age keeps growing and the alert still fires at 36 h.
+  - interval: 1m
+    input_series:
+      - series: 'backup_last_ok_timestamp_seconds{backup="nextcloud"}'
+        values: '0x1800 _x4000'
+      - series: 'backup_freshness_check_success{backup="nextcloud"}'
+        values: '1x1800 0x4000'
+    alert_rule_test:
+      - eval_time: 37h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: {severity: ticket, backup: nextcloud}
+            exp_annotations:
+              summary: "The nextcloud backup has not finished for over 36 hours (its LAST_OK marker is older)."

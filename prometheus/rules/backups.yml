@@ -5,15 +5,16 @@
 groups:
   - name: backups
     rules:
+      # The age uses the last value seen in 7 days, so a target that goes down (no new sample) cannot clear the alert.
       # Nightly jobs: 36 hours is one missed night plus slack for a long run.
       - alert: BackupStale
-        expr: time() - backup_last_ok_timestamp_seconds > 36 * 3600
+        expr: time() - max_over_time(backup_last_ok_timestamp_seconds[7d]) > 36 * 3600
         labels: {severity: ticket}
         annotations:
           summary: "The {{ $labels.backup }} backup has not finished for over 36 hours (its LAST_OK marker is older)."
       # Three nights without a backup is a page: the last good copy is by now days behind.
       - alert: BackupVeryStale
-        expr: time() - backup_last_ok_timestamp_seconds > 72 * 3600
+        expr: time() - max_over_time(backup_last_ok_timestamp_seconds[7d]) > 72 * 3600
         labels: {severity: page}
         annotations:
           summary: "The {{ $labels.backup }} backup has not finished for over 72 hours."

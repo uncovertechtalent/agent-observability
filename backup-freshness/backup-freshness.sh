@@ -36,6 +36,7 @@ trap 'rm -f "$tmp"' EXIT
 } >"$tmp.ok"
 trap 'rm -f "$tmp" "$tmp.ts" "$tmp.ok"' EXIT
 rc=0
+seen=" "
 
 while IFS= read -r line || [ -n "$line" ]; do
   line=${line%%#*}
@@ -49,6 +50,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   if [[ ! $name =~ ^[a-z0-9_-]+$ || ! $target =~ ^[A-Za-z0-9_.@-]+$ || ! $path =~ ^/[A-Za-z0-9_./-]+$ || -n ${extra:-} ]]; then
     echo "backup-freshness: bad config line, skipped: $name" >&2; rc=1; continue
   fi
+  if [[ $seen == *" $name "* ]]; then echo "backup-freshness: duplicate name, skipped: $name" >&2; rc=1; continue; fi
+  seen+="$name "
   opts=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes)
   [ -n "$key" ] && opts+=(-i "$key")
   [ -n "$known_hosts" ] && opts+=(-o "UserKnownHostsFile=$known_hosts")
