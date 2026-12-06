@@ -1,0 +1,44 @@
+# Optional: Grafana logs in through an OIDC identity provider (written for
+# Authentik). Opt in from .env, next to the profiles line:
+#   COMPOSE_FILE=docker-compose.yml:grafana/oidc.compose.yml
+# and set the variables below there (see .env.example). Paths here are relative
+# to the project directory, like those in docker-compose.yml.
+#
+# The local admin (GRAFANA_ADMIN_PASSWORD) stays as break-glass: the login form
+# is still shown, under the provider's button. Anonymous Viewer access is
+# unchanged. Turn it off: drop COMPOSE_FILE from .env and run
+# `docker compose up -d --no-deps grafana`.
+services:
+  grafana:
+    environment:
+      # The OAuth redirect is <root_url>login/generic_oauth, so this must be the
+      # name people use. Public dashboard pages show it as appUrl.
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:?set GRAFANA_ROOT_URL in .env}
+      - GF_AUTH_GENERIC_OAUTH_ENABLED=true
+      - GF_AUTH_GENERIC_OAUTH_NAME=${GRAFANA_OIDC_NAME:-Authentik}
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_ID=${GRAFANA_OIDC_CLIENT_ID:-grafana}
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET__FILE=/run/secrets/grafana_oauth_client_secret
+      - GF_AUTH_GENERIC_OAUTH_SCOPES=openid profile email
+      - GF_AUTH_GENERIC_OAUTH_AUTH_URL=${GRAFANA_OIDC_URL:?set GRAFANA_OIDC_URL in .env}/application/o/authorize/
+      - GF_AUTH_GENERIC_OAUTH_TOKEN_URL=${GRAFANA_OIDC_URL}/application/o/token/
+      - GF_AUTH_GENERIC_OAUTH_API_URL=${GRAFANA_OIDC_URL}/application/o/userinfo/
+      - GF_AUTH_GENERIC_OAUTH_USE_PKCE=true
+      - GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP=true
+      - GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH=preferred_username
+      - GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH=name
+      - GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH=email
+      # Members of the admin group are Admin; everyone else who can log in is Viewer.
+      - GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups[*], '${GRAFANA_OIDC_ADMIN_GROUP:-admins}') && 'Admin' || 'Viewer'
+      - GF_AUTH_SIGNOUT_REDIRECT_URL=${GRAFANA_OIDC_URL}/application/o/${GRAFANA_OIDC_CLIENT_ID:-grafana}/end-session/
+    secrets:
+      - grafana_oauth_client_secret
+    # Grafana calls the token and userinfo endpoints itself. When the provider's
+    # name does not resolve inside the container but the reverse proxy runs on
+    # this host, map the name to the host (GRAFANA_OIDC_HOST, the bare name).
+    extra_hosts:
+      - "${GRAFANA_OIDC_HOST:?set GRAFANA_OIDC_HOST in .env}:host-gateway"
+
+secrets:
+  grafana_oauth_client_secret:
+    # Mode 600, owned by Grafana's user 472. Git-ignored.
+    file: ./grafana/secrets/oauth_client_secret
