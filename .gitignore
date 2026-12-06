@@ -7,5 +7,6 @@ alert-issues/secrets/
 deploy-exporter/tokens/
 prometheus/secrets/
 pager/secrets/
+grafana/secrets/
 aws-cost-exporter/fixed-costs.local.json
 prometheus/targets/*.local.yml
