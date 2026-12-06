@@ -1,0 +1,53 @@
+# Backup freshness and the home-infra jobs. The backup ages come from backup-freshness/ (a host timer reads each
+# LAST_OK marker on its target and writes backup_freshness.prom into node_exporter's textfile folder). The unit
+# rules read node_exporter's systemd collector. A new backup is one line in /etc/backup-freshness/backups.conf
+# and needs no rule change.
+groups:
+  - name: backups
+    rules:
+      # Nightly jobs: 36 hours is one missed night plus slack for a long run.
+      - alert: BackupStale
+        expr: time() - backup_last_ok_timestamp_seconds > 36 * 3600
+        labels: {severity: ticket}
+        annotations:
+          summary: "The {{ $labels.backup }} backup has not finished for over 36 hours (its LAST_OK marker is older)."
+      # Three nights without a backup is a page: the last good copy is by now days behind.
+      - alert: BackupVeryStale
+        expr: time() - backup_last_ok_timestamp_seconds > 72 * 3600
+        labels: {severity: page}
+        annotations:
+          summary: "The {{ $labels.backup }} backup has not finished for over 72 hours."
+      # The check could not read the marker (target down, key changed, marker gone). The age series is absent
+      # then, so BackupStale cannot fire; this one covers it.
+      - alert: BackupCheckFailing
+        expr: backup_freshness_check_success == 0
+        for: 2h
+        labels: {severity: ticket}
+        annotations:
+          summary: "The freshness check cannot read the {{ $labels.backup }} backup's LAST_OK marker (target unreachable, key or path wrong)."
+      - alert: BackupFreshnessCheckStale
+        expr: time() - backup_freshness_last_run_timestamp_seconds > 3 * 3600
+        labels: {severity: ticket}
+        annotations:
+          summary: The backup freshness check has not run for 3 hours (backup-freshness.timer on the Docker host); no backup age is current.
+      - alert: BackupFreshnessMetricsMissing
+        expr: absent(backup_freshness_last_run_timestamp_seconds) and on() max(up{job="node"}) == 1
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: The freshness textfile (backup_freshness.prom) is missing, so no backup age is watched.
+
+  - name: home_infra_jobs
+    rules:
+      # The jobs a silent failure rots: a failed run shows in the unit state until the next success.
+      - alert: HomeInfraJobFailed
+        expr: node_systemd_unit_state{name=~"(nextcloud-backup|gitlab-backup|pihole-sync|house-room-tls)\\.service", state="failed"} == 1
+        labels: {severity: ticket}
+        annotations:
+          summary: "The {{ $labels.name }} job failed its last run (journalctl -u {{ $labels.name }})."
+      # The two-node Pi-hole pair copies records every 30 minutes; two hours without a run means the pair drifts.
+      - alert: PiholeSyncNotRunning
+        expr: time() - node_systemd_timer_last_trigger_seconds{name="pihole-sync.timer"} > 2 * 3600
+        labels: {severity: ticket}
+        annotations:
+          summary: The Pi-hole record sync (pihole-sync.timer) has not triggered for 2 hours.
