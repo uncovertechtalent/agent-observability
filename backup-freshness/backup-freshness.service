@@ -1,0 +1,7 @@
+[Unit]
+Description=Write backup freshness metrics for node_exporter
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backup-freshness

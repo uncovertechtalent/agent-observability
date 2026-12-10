@@ -1,0 +1,139 @@
+# promtool test rules prometheus/tests/backups_test.yml
+rule_files:
+  - ../rules/backups.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Marker written at t=0 and never again, checked every minute. 36 h = 2160 m, 72 h = 4320 m.
+  - interval: 1m
+    input_series:
+      - series: 'backup_last_ok_timestamp_seconds{backup="nextcloud"}'
+        values: '0x4400'
+      - series: 'backup_freshness_check_success{backup="nextcloud"}'
+        values: '1x4400'
+      - series: 'backup_freshness_last_run_timestamp_seconds'
+        values: '0+60x4400'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: BackupStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: {severity: ticket, backup: nextcloud}
+            exp_annotations:
+              summary: "The nextcloud backup has not finished for over 36 hours (its LAST_OK marker is older)."
+      - eval_time: 71h
+        alertname: BackupVeryStale
+        exp_alerts: []
+      - eval_time: 73h
+        alertname: BackupVeryStale
+        exp_alerts:
+          - exp_labels: {severity: page, backup: nextcloud}
+            exp_annotations:
+              summary: "The nextcloud backup has not finished for over 72 hours."
+      - eval_time: 73h
+        alertname: BackupFreshnessCheckStale
+        exp_alerts: []
+
+  # The check cannot read the marker for 3 hours: the age series is gone, the failing alert covers it.
+  - interval: 1m
+    input_series:
+      - series: 'backup_freshness_check_success{backup="gitlab"}'
+        values: '1x60 0x300'
+      - series: 'backup_freshness_last_run_timestamp_seconds'
+        values: '0+60x360'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: BackupCheckFailing
+        exp_alerts: []
+      - eval_time: 190m
+        alertname: BackupCheckFailing
+        exp_alerts:
+          - exp_labels: {severity: ticket, backup: gitlab}
+            exp_annotations:
+              summary: "The freshness check cannot read the gitlab backup's LAST_OK marker (target unreachable, key or path wrong)."
+
+  # The timer stops: no new run for over 3 hours; and no textfile at all while node_exporter is up.
+  - interval: 1m
+    input_series:
+      - series: 'backup_freshness_last_run_timestamp_seconds'
+        values: '1800x400'
+      - series: 'up{job="node"}'
+        values: '1x400'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: BackupFreshnessCheckStale
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: BackupFreshnessCheckStale
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations:
+              summary: The backup freshness check has not run for 3 hours (backup-freshness.timer on the Docker host); no backup age is current.
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node"}'
+        values: '1x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackupFreshnessMetricsMissing
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: BackupFreshnessMetricsMissing
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations:
+              summary: The freshness textfile (backup_freshness.prom) is missing, so no backup age is watched.
+
+  # The home-infra job rules.
+  - interval: 1m
+    input_series:
+      - series: 'node_systemd_unit_state{name="pihole-sync.service",state="failed",type="oneshot"}'
+        values: '0x10 1x10'
+      - series: 'node_systemd_unit_state{name="authentik-backup.service",state="failed",type="oneshot"}'
+        values: '0x30 1x10'
+      - series: 'node_systemd_timer_last_trigger_seconds{name="pihole-sync.timer"}'
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HomeInfraJobFailed
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HomeInfraJobFailed
+        exp_alerts:
+          - exp_labels: {severity: ticket, name: pihole-sync.service, state: failed, type: oneshot}
+            exp_annotations:
+              summary: "The pihole-sync.service job failed its last run (journalctl -u pihole-sync.service)."
+      - eval_time: 35m
+        alertname: HomeInfraJobFailed
+        exp_alerts:
+          - exp_labels: {severity: ticket, name: authentik-backup.service, state: failed, type: oneshot}
+            exp_annotations:
+              summary: "The authentik-backup.service job failed its last run (journalctl -u authentik-backup.service)."
+      - eval_time: 119m
+        alertname: PiholeSyncNotRunning
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: PiholeSyncNotRunning
+        exp_alerts:
+          - exp_labels: {severity: ticket, name: pihole-sync.timer}
+            exp_annotations:
+              summary: The Pi-hole record sync (pihole-sync.timer) has not triggered for 2 hours.
+
+  # The target goes down at 30 h with the last marker 30 h old: no new samples, the age keeps growing and the alert still fires at 36 h.
+  - interval: 1m
+    input_series:
+      - series: 'backup_last_ok_timestamp_seconds{backup="nextcloud"}'
+        values: '0x1800 _x4000'
+      - series: 'backup_freshness_check_success{backup="nextcloud"}'
+        values: '1x1800 0x4000'
+    alert_rule_test:
+      - eval_time: 37h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: {severity: ticket, backup: nextcloud}
+            exp_annotations:
+              summary: "The nextcloud backup has not finished for over 36 hours (its LAST_OK marker is older)."
