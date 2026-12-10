@@ -160,6 +160,34 @@ scrape_configs:
       - files: [/etc/prometheus/targets/lan-services.local.yml]
     relabel_configs: *blackbox_relabel
 
+  # The edge: the reverse proxy and its certificate (lan-https), and health endpoints outside the LAN such as the
+  # tailnet control server (edge-health). Rules: rules/edge.yml. lan-https targets are addresses with an "sni" label,
+  # the site name to ask for; it becomes the blackbox "hostname" parameter, so the probe needs no LAN DNS.
+  - job_name: lan-https
+    metrics_path: /probe
+    params: {module: [https_reach]}
+    scrape_interval: 60s
+    scrape_timeout: 6s
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/lan-https.local.yml]
+    relabel_configs:
+      - source_labels: [sni]
+        target_label: __param_hostname
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+  - job_name: edge-health
+    metrics_path: /probe
+    params: {module: [http_health]}
+    scrape_interval: 60s
+    scrape_timeout: 6s
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/edge-health.local.yml]
+    relabel_configs: *blackbox_relabel
+
   # The other Prometheus on the LAN: each stack watches the other.
   - job_name: lan-prometheus
     file_sd_configs:

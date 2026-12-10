@@ -36,3 +36,24 @@ modules:
     timeout: 4s
     tcp:
       preferred_ip_protocol: ip4
+  # The reverse proxy in front of the LAN UIs, reached by address with the site's name as SNI and Host
+  # (the target file's "sni" label becomes the probe's hostname parameter). Any answer the proxy itself gives,
+  # a redirect to the sign-in page included, counts; a TLS error or a certificate that does not match the name
+  # fails it. probe_ssl_earliest_cert_expiry carries the certificate's end date.
+  https_reach:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      no_follow_redirects: true
+      fail_if_not_ssl: true
+      valid_status_codes: [200, 204, 301, 302, 303, 307, 308, 401, 403]
+  # A health endpoint that answers {"status": "pass"} (headscale's /health).
+  http_health:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      fail_if_not_ssl: true
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ['"status":\s*"pass"']

@@ -41,7 +41,7 @@ groups:
         annotations:
           summary: "The DNS server every LAN client uses ({{ $labels.name }}) does not answer DNS queries."
       - alert: LANDNSSecondaryDown
-        expr: probe_success{job="lan-dns", role!="dns-primary"} == 0
+        expr: probe_success{job="lan-dns", role!~"dns-primary|dns-vip"} == 0
         for: 5m
         labels: {severity: ticket}
         annotations:

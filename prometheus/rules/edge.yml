@@ -1,0 +1,56 @@
+# The edge of the house: the shared DNS address (VRRP), the reverse proxy and its certificate, and the tailnet
+# control server. This stack only; the NAS Prometheus does not load this file. Targets: lan-dns.local.yml (role
+# dns-vip), lan-https.local.yml and edge-health.local.yml (prometheus/targets, git-ignored).
+groups:
+  - name: edge
+    rules:
+      # The Pi-hole pair shares one address through keepalived; DHCP hands it out, so it pages like the primary.
+      - alert: LANDNSVIPDown
+        expr: probe_success{job="lan-dns", role="dns-vip"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "The shared DNS address ({{ $labels.name }}) does not answer DNS queries: neither Pi-hole holds it, or the holder's DNS is down."
+      # keepalived on this host is the standby; without it the shared address cannot move here when the primary fails.
+      - alert: KeepalivedDown
+        expr: node_systemd_unit_state{name="keepalived.service", state="active"} == 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: "keepalived is not running on the Docker host, so the shared DNS address has no standby (journalctl -u keepalived)."
+      - alert: KeepalivedNotWatched
+        expr: absent(node_systemd_unit_state{name="keepalived.service", state="active"}) and on() max(up{job="node"}) == 1
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: "node_exporter reports no keepalived unit, so the VRRP standby is not watched."
+
+      # Every LAN UI goes through the proxy. A TLS error or a certificate that does not match fails the probe too.
+      - alert: ReverseProxyDown
+        expr: probe_success{job="lan-https"} == 0
+        for: 3m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The reverse proxy ({{ $labels.name }}) does not answer HTTPS for {{ $labels.sni }}, or its certificate does not match: every LAN UI behind it is out."
+
+      # The proxy renews a certificate about 30 days before it ends. 21 days left means renewal failed at least once.
+      - alert: TLSCertExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry{job=~"lan-https|edge-health"} - time() < 21 * 86400
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: "The TLS certificate of {{ $labels.name }} ends in under 21 days ({{ $value | humanizeDuration }}): renewal has failed."
+      - alert: TLSCertExpiryCritical
+        expr: probe_ssl_earliest_cert_expiry{job=~"lan-https|edge-health"} - time() < 7 * 86400
+        for: 1h
+        labels: {severity: page}
+        annotations:
+          summary: "The TLS certificate of {{ $labels.name }} ends in under 7 days ({{ $value | humanizeDuration }})."
+
+      # The tailnet control server: running tailnet links survive an outage, new logins and key renewals do not.
+      - alert: HeadscaleDown
+        expr: probe_success{job="edge-health", role="headscale"} == 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The tailnet control server ({{ $labels.name }}) fails its health check."

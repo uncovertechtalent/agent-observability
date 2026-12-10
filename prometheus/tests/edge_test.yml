@@ -1,0 +1,121 @@
+# promtool test rules prometheus/tests/edge_test.yml
+rule_files:
+  - ../rules/edge.yml
+  - ../rules/lan.yml
+
+evaluation_interval: 1m
+
+tests:
+  # The shared DNS address stops answering: a page after 2 minutes, and the spare-server ticket stays quiet for it.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="lan-dns", instance="192.0.2.55", name="dns-vip", role="dns-vip"}'
+        values: '1 0x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LANDNSVIPDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: LANDNSVIPDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: lan-dns, instance: "192.0.2.55", name: dns-vip, role: dns-vip}
+            exp_annotations:
+              summary: "The shared DNS address (dns-vip) does not answer DNS queries: neither Pi-hole holds it, or the holder's DNS is down."
+      - eval_time: 10m
+        alertname: LANDNSSecondaryDown
+        exp_alerts: []
+
+  # keepalived stops on the standby: a ticket after 5 minutes. The unit is reported, so the not-watched rule is quiet.
+  - interval: 1m
+    input_series:
+      - series: 'node_systemd_unit_state{name="keepalived.service", state="active", type="notify"}'
+        values: '1 0x10'
+      - series: 'up{job="node"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KeepalivedDown
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KeepalivedDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, name: keepalived.service, state: active, type: notify}
+            exp_annotations:
+              summary: "keepalived is not running on the Docker host, so the shared DNS address has no standby (journalctl -u keepalived)."
+      - eval_time: 65m
+        alertname: KeepalivedNotWatched
+        exp_alerts: []
+
+  # node_exporter reports no keepalived unit at all: a ticket after an hour.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: KeepalivedNotWatched
+        exp_alerts:
+          - exp_labels: {severity: ticket, name: keepalived.service, state: active}
+            exp_annotations:
+              summary: "node_exporter reports no keepalived unit, so the VRRP standby is not watched."
+
+  # The proxy stops answering: a ticket after 3 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="lan-https", instance="https://192.0.2.10/", name="lan-proxy", role="reverse-proxy", sni="portal.lan.example.org"}'
+        values: '1 0x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ReverseProxyDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ReverseProxyDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: lan-https, instance: "https://192.0.2.10/", name: lan-proxy, role: reverse-proxy, sni: portal.lan.example.org}
+            exp_annotations:
+              summary: "The reverse proxy (lan-proxy) does not answer HTTPS for portal.lan.example.org, or its certificate does not match: every LAN UI behind it is out."
+
+  # A certificate ends 20 days after the start: a ticket after the hour, no page. A second one ends in 5 days: both.
+  - interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="lan-https", instance="https://192.0.2.10/", name="lan-proxy"}'
+        values: '1728000x90'
+      - series: 'probe_ssl_earliest_cert_expiry{job="edge-health", instance="https://hs.example.org/health", name="headscale"}'
+        values: '432000x90'
+      - series: 'probe_ssl_earliest_cert_expiry{job="lan-https", instance="https://192.0.2.11/", name="fresh"}'
+        values: '7776000x90'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TLSCertExpiringSoon
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: TLSCertExpiringSoon
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: lan-https, instance: "https://192.0.2.10/", name: lan-proxy}
+            exp_annotations:
+              summary: "The TLS certificate of lan-proxy ends in under 21 days (19d 22h 59m 0s): renewal has failed."
+          - exp_labels: {severity: ticket, job: edge-health, instance: "https://hs.example.org/health", name: headscale}
+            exp_annotations:
+              summary: "The TLS certificate of headscale ends in under 21 days (4d 22h 59m 0s): renewal has failed."
+      - eval_time: 61m
+        alertname: TLSCertExpiryCritical
+        exp_alerts:
+          - exp_labels: {severity: page, job: edge-health, instance: "https://hs.example.org/health", name: headscale}
+            exp_annotations:
+              summary: "The TLS certificate of headscale ends in under 7 days (4d 22h 59m 0s)."
+
+  # The tailnet control server fails its health check: a ticket after 5 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="edge-health", instance="https://hs.example.org/health", name="headscale", role="headscale"}'
+        values: '1 0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HeadscaleDown
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: HeadscaleDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: edge-health, instance: "https://hs.example.org/health", name: headscale, role: headscale}
+            exp_annotations:
+              summary: "The tailnet control server (headscale) fails its health check."
