@@ -6,6 +6,8 @@ Alerts when a backup stops finishing. Each backup job writes a `LAST_OK` marker 
 
 One line in `/etc/backup-freshness/backups.conf` on the Docker host: `<name> <ssh target> <remote LAST_OK path>`. No rule changes: the rules match every `backup` label. Example in `backups.example.conf`. Only the marker's modification time is read, never its content.
 
+To retire a backup, remove its line. The rules read the last value seen in 7 days, so `BackupStale` for a removed backup can stay up to 7 days; silence it in Alertmanager for that time.
+
 ## Install (once, as root on the Docker host)
 
 ```bash
@@ -28,7 +30,7 @@ The script writes `/var/lib/prometheus/node-exporter/backup_freshness.prom`, the
 
 ## Alerts
 
-`BackupStale` (36 h, ticket), `BackupVeryStale` (72 h, page), `BackupCheckFailing` (cannot read the marker for 2 h), `BackupFreshnessCheckStale` (check itself silent for 3 h), `BackupFreshnessMetricsMissing`. The same file holds `HomeInfraJobFailed` (nextcloud-backup, gitlab-backup, pihole-sync) and `PiholeSyncNotRunning`, read from node_exporter's systemd collector. Tests: `prometheus/tests/backups_test.yml`, run by `scripts/check-alerting.sh`.
+`BackupStale` (36 h, ticket), `BackupVeryStale` (72 h, page), `BackupCheckFailing` (cannot read the marker for 2 h), `BackupFreshnessCheckStale` (check itself silent for 3 h), `BackupFreshnessMetricsMissing`. The same file holds `HomeInfraJobFailed` (nextcloud-backup, gitlab-backup, authentik-backup, pihole-sync) and `PiholeSyncNotRunning`, read from node_exporter's systemd collector. Tests: `prometheus/tests/backups_test.yml`, run by `scripts/check-alerting.sh`.
 
 ## Force a stale value (test)
 

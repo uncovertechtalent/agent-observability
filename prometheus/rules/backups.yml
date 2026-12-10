@@ -18,8 +18,9 @@ groups:
         labels: {severity: page}
         annotations:
           summary: "The {{ $labels.backup }} backup has not finished for over 72 hours."
-      # The check could not read the marker (target down, key changed, marker gone). The age series is absent
-      # then, so BackupStale cannot fire; this one covers it.
+      # The check could not read the marker (target down, key changed, marker gone). No new age sample arrives,
+      # so BackupStale fires only once the last seen marker passes 36 hours; this one says within 2 hours that the
+      # check itself is blind. Both fire together once the old marker is past 36 hours.
       - alert: BackupCheckFailing
         expr: backup_freshness_check_success == 0
         for: 2h
@@ -42,7 +43,7 @@ groups:
     rules:
       # The jobs a silent failure rots: a failed run shows in the unit state until the next success.
       - alert: HomeInfraJobFailed
-        expr: node_systemd_unit_state{name=~"(nextcloud-backup|gitlab-backup|pihole-sync)\\.service", state="failed"} == 1
+        expr: node_systemd_unit_state{name=~"(nextcloud-backup|gitlab-backup|authentik-backup|pihole-sync)\\.service", state="failed"} == 1
         labels: {severity: ticket}
         annotations:
           summary: "The {{ $labels.name }} job failed its last run (journalctl -u {{ $labels.name }})."
