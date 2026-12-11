@@ -73,7 +73,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: lan-https, instance: "https://192.0.2.10/", name: lan-proxy, role: reverse-proxy, sni: portal.lan.example.org}
             exp_annotations:
-              summary: "The reverse proxy (lan-proxy) does not answer HTTPS for portal.lan.example.org, or its certificate does not match: every LAN UI behind it is out."
+              summary: "The reverse proxy (lan-proxy) does not answer HTTPS, or its certificate does not match the site name: every LAN UI behind it is out."
 
   # A certificate ends 20 days after the start: a ticket after the hour, no page. A second one ends in 5 days: both.
   - interval: 1m
