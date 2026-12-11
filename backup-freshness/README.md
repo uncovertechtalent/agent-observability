@@ -30,7 +30,7 @@ The script writes `/var/lib/prometheus/node-exporter/backup_freshness.prom`, the
 
 ## Alerts
 
-`BackupStale` (36 h, ticket), `BackupVeryStale` (72 h, page), `BackupCheckFailing` (cannot read the marker for 2 h), `BackupFreshnessCheckStale` (check itself silent for 3 h), `BackupFreshnessMetricsMissing`. The same file holds `HomeInfraJobFailed` (nextcloud-backup, gitlab-backup, authentik-backup, pihole-sync) and `PiholeSyncNotRunning`, read from node_exporter's systemd collector. Tests: `prometheus/tests/backups_test.yml`, run by `scripts/check-alerting.sh`.
+`BackupStale` (36 h, ticket), `BackupVeryStale` (72 h, page), `BackupCheckFailing` (cannot read the marker for 2 h), `BackupFreshnessCheckStale` (check itself silent for 3 h), `BackupFreshnessMetricsMissing`. The same file holds `HomeInfraJobFailed` (nextcloud-backup, gitlab-backup, authentik-backup, pihole-sync, obsidian-collectives) and `PiholeSyncNotRunning`, read from node_exporter's systemd collector. Tests: `prometheus/tests/backups_test.yml`, run by `scripts/check-alerting.sh`.
 
 ## Force a stale value (test)
 

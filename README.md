@@ -225,7 +225,7 @@ The rules and Local LLM dashboards of the Ollama next to this stack read `job="o
 
 ## Backup freshness
 
-A host timer reads each backup's `LAST_OK` marker on the NAS and writes `backup_freshness.prom` into node_exporter's textfile folder; `prometheus/rules/backups.yml` tickets at 36 hours and pages at 72, and also watches the home-infra jobs (nextcloud-backup, gitlab-backup, authentik-backup, pihole-sync). A new backup is one line in the host's config. See `backup-freshness/README.md`.
+A host timer reads each backup's `LAST_OK` marker on the NAS and writes `backup_freshness.prom` into node_exporter's textfile folder; `prometheus/rules/backups.yml` tickets at 36 hours and pages at 72, and also watches the home-infra jobs (nextcloud-backup, gitlab-backup, authentik-backup, pihole-sync, obsidian-collectives). A new backup is one line in the host's config. See `backup-freshness/README.md`.
 
 ## The edge
 
