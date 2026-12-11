@@ -43,7 +43,7 @@ groups:
     rules:
       # The jobs a silent failure rots: a failed run shows in the unit state until the next success.
       - alert: HomeInfraJobFailed
-        expr: node_systemd_unit_state{name=~"(nextcloud-backup|gitlab-backup|authentik-backup|pihole-sync)\\.service", state="failed"} == 1
+        expr: node_systemd_unit_state{name=~"(nextcloud-backup|gitlab-backup|authentik-backup|pihole-sync|obsidian-collectives)\\.service", state="failed"} == 1
         labels: {severity: ticket}
         annotations:
           summary: "The {{ $labels.name }} job failed its last run (journalctl -u {{ $labels.name }})."
