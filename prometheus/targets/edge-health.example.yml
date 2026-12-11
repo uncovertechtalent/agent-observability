@@ -1,0 +1,4 @@
+# Health endpoints outside the LAN (job edge-health, module http_health). Copy to edge-health.local.yml.
+# Role "headscale" is the tailnet control server.
+- targets: ["https://hs.example.org/health"]
+  labels: {name: headscale, role: headscale}

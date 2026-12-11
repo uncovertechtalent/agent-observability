@@ -1,0 +1,4 @@
+# The reverse proxy, probed by address with a site name as SNI (job lan-https, module https_reach). Copy to
+# lan-https.local.yml. One site is enough when every site shares one wildcard certificate; add one per certificate.
+- targets: ["https://192.0.2.10/"]
+  labels: {name: lan-proxy, role: reverse-proxy, sni: portal.lan.example.org}

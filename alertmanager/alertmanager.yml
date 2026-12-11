@@ -101,7 +101,7 @@ inhibit_rules:
     target_matchers: [alertname="LANServiceDown", name=~"macmini-.+"]
     equal: [prometheus]
   # A DNS server that answers nothing also fails the upstream probe: one ticket for it, from the local alert.
-  - source_matchers: [alertname=~"LANDNSDown|LANDNSSecondaryDown"]
+  - source_matchers: [alertname=~"LANDNSDown|LANDNSSecondaryDown|LANDNSVIPDown"]
     target_matchers: [alertname="LANUpstreamDNSDown"]
     equal: [prometheus, name]
 
