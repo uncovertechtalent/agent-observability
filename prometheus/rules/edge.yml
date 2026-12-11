@@ -26,12 +26,13 @@ groups:
           summary: "node_exporter reports no keepalived unit, so the VRRP standby is not watched."
 
       # Every LAN UI goes through the proxy. A TLS error or a certificate that does not match fails the probe too.
+      # The summary leaves out the sni label: tickets land on a public board, and the site name is a house name.
       - alert: ReverseProxyDown
         expr: probe_success{job="lan-https"} == 0
         for: 3m
         labels: {severity: ticket}
         annotations:
-          summary: "The reverse proxy ({{ $labels.name }}) does not answer HTTPS for {{ $labels.sni }}, or its certificate does not match: every LAN UI behind it is out."
+          summary: "The reverse proxy ({{ $labels.name }}) does not answer HTTPS, or its certificate does not match the site name: every LAN UI behind it is out."
 
       # The proxy renews a certificate about 30 days before it ends. 21 days left means renewal failed at least once.
       - alert: TLSCertExpiringSoon
