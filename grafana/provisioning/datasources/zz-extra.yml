@@ -1,5 +1,13 @@
-# Placeholder, provisions nothing. grafana/extra-prometheus.compose.yml mounts
+# Placeholder. grafana/extra-prometheus.compose.yml mounts
 # grafana/extra-prometheus.yml over this file when you opt in. The file has to
 # exist: the provisioning folder is mounted read-only, and Docker cannot create
 # a new mount point inside it.
+#
+# Without the overlay this file removes the extra data source, so turning the
+# overlay off leaves nothing behind in Grafana's database. Provisioning never
+# deletes a data source just because its file is gone.
 apiVersion: 1
+
+deleteDatasources:
+  - name: Prometheus (extra)
+    orgId: 1
