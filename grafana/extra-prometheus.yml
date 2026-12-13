@@ -1,0 +1,17 @@
+# A second Prometheus as a Grafana data source, for example the one that
+# watches the home network on another host. Mounted by
+# grafana/extra-prometheus.compose.yml; Grafana fills in the URL.
+# The name is fixed: the placeholder this file replaces deletes the data
+# source by that name when the overlay is turned off.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus (extra)
+    uid: extra-prometheus
+    type: prometheus
+    access: proxy
+    url: ${EXTRA_PROMETHEUS_URL}
+    isDefault: false
+    editable: false
+    jsonData:
+      prometheusType: Prometheus

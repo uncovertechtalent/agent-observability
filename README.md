@@ -211,6 +211,16 @@ Optional. `grafana/oidc.compose.yml` adds a "Sign in with" button for an OIDC pr
 
 The local admin stays as break-glass and anonymous Viewer access is unchanged. Setting the root URL is required for the OAuth redirect; it also becomes the `appUrl` that public dashboard pages carry. `extra_hosts` maps the provider's name to this host, for a provider behind a reverse proxy on the same machine whose name the containers cannot resolve. Off again: remove the `COMPOSE_FILE` line and `docker compose up -d --no-deps grafana`.
 
+
+## A second Prometheus
+
+Optional. `grafana/extra-prometheus.compose.yml` adds one more Prometheus as a Grafana data source, "Prometheus (extra)" (uid `extra-prometheus`), for dashboards built on metrics this stack does not collect, such as a home-network Prometheus on another host.
+
+- **On:** in `.env`, set `COMPOSE_FILE=docker-compose.yml:grafana/extra-prometheus.compose.yml` (base file first; add this one after any other overlay, such as the OIDC one) and `EXTRA_PROMETHEUS_URL`. Run `docker compose up -d --no-deps grafana`. Grafana queries the URL from its own container.
+- **Off:** drop the file from `COMPOSE_FILE` and run the same command. The placeholder `grafana/provisioning/datasources/zz-extra.yml` then deletes the data source; Grafana's provisioning never removes one just because its file is gone.
+- **Who can read it:** everyone who can view dashboards can query it, including anonymous viewers while `GRAFANA_ANONYMOUS` is on.
+
+The overlay mounts `grafana/extra-prometheus.yml` over the placeholder, because the provisioning folder is mounted read-only and Docker cannot create a new mount point inside it.
 ## The Mac mini LLM box
 
 A Mac mini (Apple Silicon) on the LAN serves models through Ollama, LM Studio and an OpenCode web UI; its default model runs on llama.cpp's llama-server (several slots, slot caches kept across restarts). It is watched from this stack like the other hosts. llama-server's own `/metrics` (it runs with `--metrics`) is the `macmini-llama` job, read from `targets/macmini-llama.local.yml`. Sources:
@@ -297,6 +307,7 @@ loki/rules/                      Loki ruler: Claude Code hourly cost for the spe
 grafana/build.py                 dashboards as code; test_build.py (offline test of the public FinOps cut's guards)
 grafana/dashboards/              generated JSON, provisioned read-only
 grafana/oidc.compose.yml         optional OIDC login for Grafana (opt in through COMPOSE_FILE)
+grafana/extra-prometheus.compose.yml  optional second Prometheus data source (opt in through COMPOSE_FILE)
 ollama-exporter/                 the metering proxy
 deploy-exporter/                 website deploy runs from GitHub Actions
 aws-cost-exporter/               AWS spend from the cost and usage report in S3 (or Cost Explorer) and AWS Budgets;
