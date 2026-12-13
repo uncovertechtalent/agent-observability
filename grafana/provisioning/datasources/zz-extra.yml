@@ -1,0 +1,5 @@
+# Placeholder, provisions nothing. grafana/extra-prometheus.compose.yml mounts
+# grafana/extra-prometheus.yml over this file when you opt in. The file has to
+# exist: the provisioning folder is mounted read-only, and Docker cannot create
+# a new mount point inside it.
+apiVersion: 1

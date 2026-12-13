@@ -1,0 +1,14 @@
+# Optional: a second Prometheus as a data source (uid extra-prometheus), for
+# dashboards that read metrics this stack does not collect. Opt in from .env:
+#   COMPOSE_FILE=docker-compose.yml:grafana/extra-prometheus.compose.yml
+# (add it after any other file already listed) and set EXTRA_PROMETHEUS_URL.
+# Grafana queries it from its own container, so the URL must be reachable
+# from there. Turn it off: drop the file from COMPOSE_FILE and run
+# `docker compose up -d --no-deps grafana`; the data source is then removed.
+services:
+  grafana:
+    environment:
+      - EXTRA_PROMETHEUS_URL=${EXTRA_PROMETHEUS_URL:?set EXTRA_PROMETHEUS_URL in .env}
+      - EXTRA_PROMETHEUS_NAME=${EXTRA_PROMETHEUS_NAME:-Prometheus (extra)}
+    volumes:
+      - ./grafana/extra-prometheus.yml:/etc/grafana/provisioning/datasources/zz-extra.yml:ro
