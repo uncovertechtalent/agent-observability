@@ -76,8 +76,12 @@ for repo, workflow in ex.REPOS:
 gathers = [(a, t) for a, t in calls if "--gather" in a]
 assert [a[a.index("--repo") + 1] for a, _ in gathers] == [r for r, _ in ex.REPOS]
 assert all(t == "from-file" for _, t in gathers) and all(t == "" for a, t in calls if "--gather" not in a)
-assert all("--causes" in a for a, _ in calls if "cto-powersuit" in " ".join(a))
-assert not any("--causes" in a for a, _ in calls if "machinebehavior.io" in " ".join(a))
+assert all("--causes" in a for a, _ in calls), "each repository ships a causes file"
+for repo, _ in ex.REPOS:  # every shipped entry is one dora.py accepts, keyed by a full commit SHA
+    with open(os.path.join(HERE, "causes", repo.split("/")[1] + ".json")) as f:
+        for sha, entry in json.load(f)["by_sha"].items():
+            assert re.fullmatch(r"[0-9a-f]{40}", sha) and entry["cause"] in ("change", "infra", "pin-drift", "unknown")
+            assert isinstance(entry["idle"], bool) and entry["note"]
 text = ex.render()
 assert 'dora_change_failures{repo="cto-powersuit",cause="unknown"} 1' in text
 assert 'dora_change_failure_raw_pct{repo="machinebehavior.io"} 25' in text
