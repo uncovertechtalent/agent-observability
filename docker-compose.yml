@@ -163,9 +163,9 @@ services:
       - GITHUB_TOKEN_DIR=/tokens   # token files only, no token variables
     volumes:
       - dora_exporter_data:/data
-      # deploy-exporter's token files by default. Better, DORA_TOKEN_DIR=./dora-exporter/tokens with one
-      # token of its own, read-only on the two repositories: then no other owner's token is in reach.
-      - ${DORA_TOKEN_DIR:-./deploy-exporter/tokens}:/tokens:ro
+      # A token folder of its own: the file "uncovertechtalent", read-only on the two repositories.
+      # DORA_TOKEN_DIR can name deploy-exporter/tokens instead, which also holds other owners' tokens.
+      - ${DORA_TOKEN_DIR:-./dora-exporter/tokens}:/tokens:ro
     expose: ["9203"]
     restart: unless-stopped
 

@@ -149,6 +149,16 @@ groups:
         labels: {severity: ticket}
         annotations:
           summary: The latest day's AWS spend is more than twice the 28-day median.
+      # DORA metrics are read once a day and retried hourly: 30 hours without a success, or a repository
+      # that has failed for 6 hours and never succeeded, is a fault.
+      - alert: DoraFeedStale
+        expr: |
+          time() - dora_last_success_timestamp_seconds > 30 * 3600
+          or (min_over_time(dora_refresh_errors_total[5m]) > 0 unless dora_last_success_timestamp_seconds)
+        for: 6h
+        labels: {severity: ticket}
+        annotations:
+          summary: The DORA metrics exporter is not reading from GitHub.
       # 13 hours of failing polls (one missed 12-hour fetch), or a running exporter that has never fetched.
       - alert: AWSCostExporterStale
         expr: |

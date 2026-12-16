@@ -53,7 +53,9 @@ current, weeks = ex.windows(date(2026, 12, 16))
 assert current == (date(2026, 11, 16), date(2026, 12, 16))
 assert len(weeks) == 13 and all(s.weekday() == 0 for s, _, _ in weeks)
 assert weeks[-1] == (date(2026, 12, 14), date(2026, 12, 16), True) and weeks[-2][2] is False
-assert ex.windows(date(2026, 12, 20))[1][-1][2] is False, "a full week ending on Sunday is not partial"
+assert ex.windows(date(2026, 12, 20))[1][-1][2] is True, "on Sunday the week is still running"
+assert ex.windows(date(2026, 12, 21))[1][-1] == (date(2026, 12, 21), date(2026, 12, 21), True)
+assert ex.windows(date(2026, 12, 21))[1][-2] == (date(2026, 12, 14), date(2026, 12, 20), False)
 
 # The token: the owner's file wins, then the owner's variable, then GITHUB_TOKEN for its own owner only.
 ex.TOKEN_DIR, ex.TOKEN, ex.TOKEN_OWNER = work, "fallback", "uncovertechtalent"
@@ -161,19 +163,19 @@ if REAL_DORA:
             d = args[args.index("--exports") + 1]
             name = args[args.index("--repo") + 1].split("/")[1]
             os.makedirs(d)
-            prs = [{"number": 1, "author": {"login": "a"}, "mergedAt": "2026-12-12T22:00:00Z",
+            prs = [{"number": 1, "author": {"login": "a"}, "mergedAt": "2026-12-13T22:00:00Z",
                     "mergeCommit": {"oid": sha}},
-                   {"number": 2, "author": {"login": "a"}, "mergedAt": "2026-12-12T22:20:00Z",
+                   {"number": 2, "author": {"login": "a"}, "mergedAt": "2026-12-13T22:20:00Z",
                     "mergeCommit": {"oid": "f" * 40}}]
             runs = [{"databaseId": i, "name": "checks", "event": "push", "status": "completed", "headBranch": "main",
-                     "conclusion": c, "headSha": s, "createdAt": f"2026-12-12T22:{m:02d}:00Z",
-                     "updatedAt": f"2026-12-12T22:{m + 3:02d}:00Z"}
+                     "conclusion": c, "headSha": s, "createdAt": f"2026-12-13T22:{m:02d}:00Z",
+                     "updatedAt": f"2026-12-13T22:{m + 3:02d}:00Z"}
                     for i, (c, s, m) in enumerate((("failure", sha, 0), ("success", "f" * 40, 21)))]
             for suffix, body in (("prs.json", prs), ("runs.json", runs), ("releases.json", [])):
                 with open(os.path.join(d, f"{name}-{suffix}"), "w") as f:
                     json.dump(body, f)
             with open(os.path.join(d, f"{name}-first.txt"), "w") as f:
-                f.write("1 2026-12-12T21:00:00Z\n2 2026-12-12T20:20:00Z\n")
+                f.write("1 2026-12-13T21:00:00Z\n2 2026-12-13T20:20:00Z\n")
             args = [a for a in args if a != "--gather"]
             args[args.index("--repo") + 1] = name
         return real_run_dora(args)
@@ -189,6 +191,15 @@ if REAL_DORA:
     build = importlib.util.module_from_spec(spec_b)
     spec_b.loader.exec_module(build)
     assert build.DORA_TARGETS == data["targets"], "the dashboard draws other targets than dora.py's defaults"
+    # 2026-12-13 is a Sunday, the last day of the week of the 7th: that week counts both merges.
+    week = next(w["record"] for w in data["weeks"] if w["period"] == "2026-12-07")
+    assert week["deployment_frequency"] == dict(week["deployment_frequency"], deploys=2, per_week=2.0)
+    # Sunday and Monday runs: a merge late on Sunday counts, and a one-day running week does not fail.
+    monday = ex.collect("uncovertechtalent/cto-powersuit", "checks", date(2026, 12, 14), "")
+    assert monday["weeks"][-1]["period"] == "2026-12-14 (part)"
+    assert monday["weeks"][-1]["record"]["deployment_frequency"]["deploys"] == 0
+    sunday = ex.collect("uncovertechtalent/cto-powersuit", "checks", date(2026, 12, 13), "")
+    assert sunday["weeks"][-1]["record"]["deployment_frequency"]["deploys"] == 2
     ex.state["cto-powersuit"] = {"success": NOW, "data": data}
     assert 'dora_restore_hours{repo="cto-powersuit"} 0.4' in ex.render()
     print("ok: exporter with the real dora.py")

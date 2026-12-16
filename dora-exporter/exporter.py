@@ -95,8 +95,8 @@ def windows(today):
     weeks = []
     for i in range(WEEKS):
         start = first + timedelta(weeks=i)
-        end = min(start + timedelta(days=6), today)
-        weeks.append((start, end, end - start < timedelta(days=6)))
+        end = min(start + timedelta(days=6), today)  # dora.py counts both ends: Monday to Sunday is 7 days
+        weeks.append((start, end, start + timedelta(days=6) >= today))  # still running, its Sunday included
     return (today - timedelta(days=CURRENT_DAYS), today), weeks
 
 
