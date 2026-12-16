@@ -1,0 +1,7 @@
+{
+  "_comment": "dora.py --causes format. A failed merge run with no entry is counted 'unknown' (unclassified). Add an entry only for a failure whose cause is established.",
+  "by_sha": {
+    "034dca09ca13dfcc5c7bcbfca9e67f6f40a16786": {"cause": "change", "idle": false, "note": "a device-check test had a fixed date window that expired (classified in cto-powersuit PR 105)"}
+  },
+  "by_run": {}
+}

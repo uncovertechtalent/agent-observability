@@ -309,3 +309,33 @@ tests:
       - eval_time: 37h
         alertname: AWSCostReportStale
         exp_alerts: []
+
+  # DoraFeedStale: no success since t=0 rings after 30 h plus 6 h; a repository that never succeeded after 6 h.
+  - interval: 1m
+    input_series:
+      - series: 'dora_last_success_timestamp_seconds{repo="a"}'
+        values: '0x2400'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: DoraFeedStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: DoraFeedStale
+        exp_alerts:
+          - exp_labels: {severity: ticket, repo: a}
+            exp_annotations:
+              summary: The DORA metrics exporter is not reading from GitHub.
+  - interval: 1m
+    input_series:
+      - series: 'dora_refresh_errors_total{repo="a"}'
+        values: '1x600'
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: DoraFeedStale
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: DoraFeedStale
+        exp_alerts:
+          - exp_labels: {severity: ticket, repo: a}
+            exp_annotations:
+              summary: The DORA metrics exporter is not reading from GitHub.

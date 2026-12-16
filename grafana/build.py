@@ -2247,9 +2247,196 @@ def agent_tool_calls():
     return d
 
 
+# ---------------------------------------------------------------- DORA metrics (DevOps Research and Assessment)
+
+# The repositories dora-exporter measures (the `repo` label of its series).
+DORA_REPOS = ("cto-powersuit", "machinebehavior.io")
+# dora.py's default targets, under its metric names. Placeholders, not targets a team agreed.
+DORA_TARGETS = {"deployment_frequency_per_week": 1.0, "lead_time_median_h": 168.0,
+                "change_failure_pct": 15.0, "restore_median_h": 24.0}
+DORA_UNCLASSIFIED = 'label_replace({}, "cause", "unclassified", "cause", "unknown")'
+DORA_INTERNAL_ROW = "Feed and failed runs (internal)"
+# What the public cut may read; dora_failed_merge_run_info (one line per failed run) is not in it.
+DORA_PUBLIC_METRICS = {
+    "dora_last_success_timestamp_seconds", "dora_deploys", "dora_deploys_bot", "dora_deployment_frequency_per_week",
+    "dora_lead_time_hours", "dora_change_failure_raw_pct", "dora_change_failure_change_caused_pct",
+    "dora_change_failure_measured_runs", "dora_change_failures", "dora_restore_hours", "dora_restore_episodes",
+    "dora_idle_red_hours", "dora_weekly_deploys_per_week", "dora_weekly_lead_time_median_hours",
+    "dora_weekly_change_failure_pct", "dora_weekly_change_failures", "dora_weekly_restore_hours",
+    "dora_weekly_idle_red_hours", "dora_export_truncated",
+}
+DORA_PUBLIC_LABELS = {"period", "cause", "rate", "quantile", "idle"}
+
+
+def dora_stat(title, expr, unit, legend="", decimals=None, description="", empty="no data"):
+    p = instant(stat(title, expr, unit, legend, decimals, description))
+    p["fieldConfig"]["defaults"]["noValue"] = empty
+    p["options"]["colorMode"] = "none"  # no thresholds: nothing here is judged against a band
+    if legend:
+        p["options"]["textMode"] = "value_and_name"
+    return p
+
+
+def dora_weekly(title, expr, unit, target_value=None, series="", value_name="", description="", stack=False):
+    """Weekly values as bars over the `period` label, one bar per `series` label, the target as a line."""
+    x = f"period\\{series}" if series else "period"
+    if series:
+        shape = [{"id": "groupingToMatrix", "options": {"columnField": series, "rowField": "period",
+                                                        "valueField": "Value", "emptyValue": "null"}}]
+    else:
+        shape = [{"id": "organize", "options": {"excludeByName": {"Time": True}, "renameByName": {"Value": value_name}}}]
+    defaults = {"unit": unit, "min": 0, "decimals": 1, "custom": {"fillOpacity": 80, "lineWidth": 0, "axisSoftMax": 1}}
+    if target_value is not None:
+        defaults["custom"]["thresholdsStyle"] = {"mode": "line"}
+        defaults["thresholds"] = {"mode": "absolute", "steps": [{"color": "transparent", "value": None},
+                                                               {"color": "red", "value": target_value}]}
+        defaults["color"] = {"mode": "palette-classic"}
+        defaults["custom"]["axisSoftMax"] = target_value * 1.2
+    return {"type": "barchart", "title": title, "description": description, "datasource": PROM,
+            "targets": [target(expr, format="table", instant=True, range=False)],
+            "transformations": shape + [{"id": "sortBy", "options": {"sort": [{"field": x}]}}],
+            "fieldConfig": {"defaults": defaults, "overrides": []},
+            "options": {"xField": x, "stacking": "normal" if stack else "none", "xTickLabelRotation": -45,
+                        "showValue": "auto", "text": {"valueSize": 11}, "legend": {"showLegend": bool(series), "displayMode": "list",
+                                                        "placement": "bottom"},
+                        "tooltip": {"mode": "multi"}}}
+
+
+def dora_metrics():
+    """The four keys per repository, from dora-exporter. Every query names its labels, so the public
+    cut can take these panels as they are."""
+    L = Layout()
+    t = DORA_TARGETS
+    note = (
+        "**DORA here means DevOps Research and Assessment**, a measure of software delivery. It is not DORA "
+        "(EU) 2022/2554. A deploy is a merge to main. A change failure is a failed CI run on main for a merge "
+        "commit. Recovery time runs from the first red run to the next green one.\n\n"
+        "A failure nobody has classified is shown as **unclassified**. The change-caused rate and the recovery "
+        "time count only failures classified as caused by the change, so they are not a full picture while "
+        "failures are unclassified.\n\n"
+        f"The red lines are **default targets**, placeholders nobody has agreed: {t['deployment_frequency_per_week']:g} "
+        f"deploy a week, {t['lead_time_median_h']:g} h lead time, {t['change_failure_pct']:g}% change failures, "
+        f"{t['restore_median_h']:g} h to recover. No performance band is claimed.\n\n"
+        "Current values cover the last 30 days. Charts cover 13 calendar weeks; `(part)` is the running week, "
+        "and its per-week rate reads high. A week with no value has no bar. An outage that starts in one week "
+        "and ends in another is in the 30-day values but in no weekly recovery bar. Data is read once a day."
+    )
+    p = [L.place({"type": "text", "title": "Read this first", "options": {"mode": "markdown", "content": note}}, 24, 7)]
+    for repo in DORA_REPOS:
+        r = f'{{repo="{repo}"}}'
+        p.append(L.row(repo))
+        p.append(L.place(dora_stat("Deployment frequency", f"max(dora_deployment_frequency_per_week{r})", "suffix: /week",
+                                   decimals=1, description="Merges to main per week, last 30 days, bots included."), 4, 4))
+        p.append(L.place(dora_stat("Change lead time", f"max by (quantile) (dora_lead_time_hours{r})", "h",
+                                   "{{quantile}}", 1, "From a pull request's first commit to its merge, last 30 days, "
+                                   "bots left out."), 6, 4))
+        p.append(L.place(dora_stat("Change failure rate", f"max(dora_change_failure_raw_pct{r})", "percent",
+                                   description="Failed merge runs as a share of merge runs, every cause."), 4, 4))
+        p.append(L.place(dora_stat("Failure rate, change-caused", f"max(dora_change_failure_change_caused_pct{r})",
+                                   "percent", description="Only failures classified as caused by the change. "
+                                   "Unclassified failures are not counted."), 4, 4))
+        p.append(L.place(dora_stat("Recovery time, change-caused", f"max(dora_restore_hours{r})", "h", decimals=1,
+                                   empty="none classified", description="Median from red to green for failures classified "
+                                   "as change-caused, idle time left out."), 6, 4))
+        p.append(L.place(dora_stat("Deploys", f"max(dora_deploys{r})", "short",
+                                   description="Merges to main, last 30 days."), 3, 4))
+        p.append(L.place(dora_stat("Failed merge runs by cause",
+                                   DORA_UNCLASSIFIED.format(f"max by (cause) (dora_change_failures{r})"), "short",
+                                   "{{cause}}"), 7, 4))
+        p.append(L.place(dora_stat("Red-to-green episodes",
+                                   DORA_UNCLASSIFIED.format(f"max by (cause, idle) (dora_restore_episodes{r})"), "short",
+                                   "{{cause}}, idle: {{idle}}", empty="none",
+                                   description="Every outage of the CI run on main in the last 30 days, classified or not."), 4, 4))
+        p.append(L.place(dora_stat("Idle red time", f"max(dora_idle_red_hours{r})", "h", decimals=1,
+                                   description="Time main stayed red while nobody worked the fix. Only episodes marked "
+                                   "idle count; an unclassified episode is not marked."), 3, 4))
+        age = dora_stat("Data age", f"time() - max(dora_last_success_timestamp_seconds{r})", "s", decimals=0,
+                        description="Since the last successful read from GitHub. Over 30 hours the values are old.")
+        age["options"]["colorMode"] = "value"
+        age["fieldConfig"]["defaults"]["thresholds"] = {"mode": "absolute", "steps": [
+            {"value": None, "color": "green"}, {"value": 30 * 3600, "color": "yellow"}, {"value": 50 * 3600, "color": "red"}]}
+        p.append(L.place(age, 3, 4))
+        whole = dora_stat("History complete", f"max(dora_export_truncated{r})", "none",
+                          description="No means a GitHub list hit its row limit, so old weeks may be incomplete.")
+        whole["fieldConfig"]["defaults"]["mappings"] = [{"type": "value", "options": {
+            "0": {"text": "yes", "index": 0}, "1": {"text": "no", "index": 1}}}]
+        p.append(L.place(whole, 4, 4))
+        p.append(L.place(dora_weekly("Deployment frequency per week", f"max by (period) (dora_weekly_deploys_per_week{r})",
+                                     "short", t["deployment_frequency_per_week"], value_name="deploys per week"), 12, 8))
+        p.append(L.place(dora_weekly("Change lead time per week, median",
+                                     f"max by (period) (dora_weekly_lead_time_median_hours{r})", "h",
+                                     t["lead_time_median_h"], value_name="median hours"), 12, 8))
+        p.append(L.place(dora_weekly("Change failure rate per week", f"max by (period, rate) (dora_weekly_change_failure_pct{r})",
+                                     "percent", t["change_failure_pct"], series="rate"), 12, 8))
+        p.append(L.place(dora_weekly("Recovery time per week, change-caused median",
+                                     f"max by (period) (dora_weekly_restore_hours{r})", "h", t["restore_median_h"],
+                                     value_name="median hours", description="Empty while no failure is classified as "
+                                     "change-caused."), 12, 8))
+        p[-1]["fieldConfig"]["defaults"]["noValue"] = "no change-caused recovery classified"
+        p.append(L.place(dora_weekly("Change failures by cause per week",
+                                     DORA_UNCLASSIFIED.format(f"max by (period, cause) (dora_weekly_change_failures{r})"),
+                                     "short", series="cause", stack=True), 12, 8))
+        p.append(L.place(dora_weekly("Idle red time per week", f"max by (period) (dora_weekly_idle_red_hours{r})", "h",
+                                     value_name="idle hours", description="Apart from recovery time."), 12, 8))
+    p.append(L.row(DORA_INTERNAL_ROW))
+    runs = table("Failed merge runs, last 30 days", "max by (repo, sha, cause, at) (dora_failed_merge_run_info)",
+                 description="One line per failed run, for classifying it in dora-exporter/causes/.")
+    runs["transformations"] = [{"id": "organize", "options": {"excludeByName": {"Time": True, "Value": True}}}]
+    p.append(L.place(runs, 18, 8))
+    p.append(L.place(dora_stat("Failed refreshes, 7 days", "max by (repo) (increase(dora_refresh_errors_total[7d]))",
+                               "short", "{{repo}}", 0), 6, 8))
+    return dashboard("dora-metrics", "DORA metrics (DevOps Research and Assessment)",
+                     "Deployment frequency, change lead time, change failure rate and failed deployment recovery time "
+                     "of two public repositories, computed by the CTO Powersuit's dora.py from merged pull requests "
+                     "and CI runs. DevOps Research and Assessment, not DORA (EU) 2022/2554.",
+                     p, refresh="15m")
+
+
+def check_dora_public(d):
+    """Refuse a public DORA cut that could show more than the numbers of the two repositories."""
+    assert d["templating"]["list"] == [], "dora_public: template variables (a public dashboard ignores them)"
+    assert not d.get("annotations"), "dora_public: annotations (a public dashboard drops them)"
+    for p in d["panels"]:
+        for tg in p.get("targets", []):
+            expr = tg.get("expr", "")
+            where = f"dora_public: {p['title']}"
+            assert tg.get("datasource") == PROM and p.get("datasource") == PROM, f"{where} reads another data source"
+            assert "$" not in expr, f"{where} uses a Grafana variable"
+            unread = set(re.findall(r"\bdora_\w+", expr)) - DORA_PUBLIC_METRICS
+            assert not unread, f"{where} reads {sorted(unread)}, which is not public"
+            # Only aggregated series: instance, job and any label added later never reach a viewer.
+            selectors = len(re.findall(r"\bdora_\w+", expr))
+            grouped = re.findall(r"\bmax(?: by \(([^)]*)\))? \(?dora_\w+", expr) + \
+                re.findall(r"\bmax\(dora_\w+", expr)
+            assert selectors == 1 and len(grouped) == 1, f"{where} shows labels without naming them"
+            # Nothing may stand beside that one series: no second metric (`or up`) and no bare selector.
+            rest = re.sub(r'"[^"]*"', "", expr)
+            rest = re.sub(r"(\bdora_\w+)\{[^{}]*\}", r"\1", rest)
+            rest = re.sub(r"\bby \([^)]*\)", "by", rest)
+            other = set(re.findall(r"[A-Za-z_:]\w*", rest)) - {"max", "by", "label_replace", "time"} - DORA_PUBLIC_METRICS
+            assert not other and "{" not in rest, f"{where} holds more than one public series: {sorted(other) or rest}"
+            named = {x.strip() for g in re.findall(r"\bby \(([^)]*)\)", expr) for x in g.split(",")}
+            assert named <= DORA_PUBLIC_LABELS, f"{where} shows the labels {sorted(named - DORA_PUBLIC_LABELS)}"
+    leak = re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b|\.lan\b|localhost|\bhosts?\b|container|proxy|exporter|\bauthor\b|"
+                     r"instance|\bsha\b|:9\d{3}\b", json.dumps(d["panels"]) + d["description"], re.I)
+    assert not leak, f"dora_public: '{leak.group(0)}' in the public JSON"
+
+
+def dora_metrics_public():
+    """Public cut of dora_metrics(): everything above the internal row. No pull request author,
+    failed run, host or container is in any query or text; check_dora_public() refuses the rest."""
+    d = dora_metrics()
+    cut = next(i for i, p in enumerate(d["panels"]) if p["type"] == "row" and p["title"] == DORA_INTERNAL_ROW)
+    d["panels"] = d["panels"][:cut]
+    d["uid"] = "dora-metrics-public"
+    d["title"] = "DORA metrics (DevOps Research and Assessment), public"
+    check_dora_public(d)
+    return d
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for d in (local_llm(), local_llm_public(), macmini(), host(), host_public(), claude_code(), claude_code_public(), site_deploys(), searxng(), searxng_public(), aws_spend(), finops(), finops_public(), site_traffic(), site_traffic(public=True), site_audience(), chaintraveler_traffic_public(), agent_tool_calls(), battery()):
+    for d in (local_llm(), local_llm_public(), macmini(), host(), host_public(), claude_code(), claude_code_public(), site_deploys(), searxng(), searxng_public(), aws_spend(), finops(), finops_public(), site_traffic(), site_traffic(public=True), site_audience(), chaintraveler_traffic_public(), agent_tool_calls(), battery(), dora_metrics(), dora_metrics_public()):
         path = OUT / f"{d['uid']}.json"
         path.write_text(json.dumps(d, indent=2) + "\n")
         print(f"wrote {path} ({len(d['panels'])} panels)")
