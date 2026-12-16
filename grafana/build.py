@@ -2263,7 +2263,7 @@ DORA_PUBLIC_METRICS = {
     "dora_change_failure_measured_runs", "dora_change_failures", "dora_restore_hours", "dora_restore_episodes",
     "dora_idle_red_hours", "dora_weekly_deploys_per_week", "dora_weekly_lead_time_median_hours",
     "dora_weekly_change_failure_pct", "dora_weekly_change_failures", "dora_weekly_restore_hours",
-    "dora_weekly_idle_red_hours",
+    "dora_weekly_idle_red_hours", "dora_export_truncated",
 }
 DORA_PUBLIC_LABELS = {"period", "cause", "rate", "quantile", "idle"}
 
@@ -2342,20 +2342,25 @@ def dora_metrics():
                                    description="Merges to main, last 30 days."), 3, 4))
         p.append(L.place(dora_stat("Failed merge runs by cause",
                                    DORA_UNCLASSIFIED.format(f"max by (cause) (dora_change_failures{r})"), "short",
-                                   "{{cause}}"), 8, 4))
+                                   "{{cause}}"), 7, 4))
         p.append(L.place(dora_stat("Red-to-green episodes",
                                    DORA_UNCLASSIFIED.format(f"max by (cause, idle) (dora_restore_episodes{r})"), "short",
                                    "{{cause}}, idle: {{idle}}", empty="none",
-                                   description="Every outage of the CI run on main in the last 30 days, classified or not."), 5, 4))
+                                   description="Every outage of the CI run on main in the last 30 days, classified or not."), 4, 4))
         p.append(L.place(dora_stat("Idle red time", f"max(dora_idle_red_hours{r})", "h", decimals=1,
                                    description="Time main stayed red while nobody worked the fix. Only episodes marked "
-                                   "idle count; an unclassified episode is not marked."), 4, 4))
+                                   "idle count; an unclassified episode is not marked."), 3, 4))
         age = dora_stat("Data age", f"time() - max(dora_last_success_timestamp_seconds{r})", "s", decimals=0,
                         description="Since the last successful read from GitHub. Over 30 hours the values are old.")
         age["options"]["colorMode"] = "value"
         age["fieldConfig"]["defaults"]["thresholds"] = {"mode": "absolute", "steps": [
             {"value": None, "color": "green"}, {"value": 30 * 3600, "color": "yellow"}, {"value": 50 * 3600, "color": "red"}]}
-        p.append(L.place(age, 4, 4))
+        p.append(L.place(age, 3, 4))
+        whole = dora_stat("History complete", f"max(dora_export_truncated{r})", "none",
+                          description="No means a GitHub list hit its row limit, so old weeks may be incomplete.")
+        whole["fieldConfig"]["defaults"]["mappings"] = [{"type": "value", "options": {
+            "0": {"text": "yes", "index": 0}, "1": {"text": "no", "index": 1}}}]
+        p.append(L.place(whole, 4, 4))
         p.append(L.place(dora_weekly("Deployment frequency per week", f"max by (period) (dora_weekly_deploys_per_week{r})",
                                      "short", t["deployment_frequency_per_week"], value_name="deploys per week"), 12, 8))
         p.append(L.place(dora_weekly("Change lead time per week, median",
@@ -2377,11 +2382,9 @@ def dora_metrics():
     runs = table("Failed merge runs, last 30 days", "max by (repo, sha, cause, at) (dora_failed_merge_run_info)",
                  description="One line per failed run, for classifying it in dora-exporter/causes/.")
     runs["transformations"] = [{"id": "organize", "options": {"excludeByName": {"Time": True, "Value": True}}}]
-    p.append(L.place(runs, 16, 8))
+    p.append(L.place(runs, 18, 8))
     p.append(L.place(dora_stat("Failed refreshes, 7 days", "max by (repo) (increase(dora_refresh_errors_total[7d]))",
-                               "short", "{{repo}}", 0), 4, 8))
-    p.append(L.place(dora_stat("Export truncated", "max by (repo) (dora_export_truncated)", "short", "{{repo}}",
-                               description="1 means gh hit its row limit and old weeks may be incomplete."), 4, 8))
+                               "short", "{{repo}}", 0), 6, 8))
     return dashboard("dora-metrics", "DORA metrics (DevOps Research and Assessment)",
                      "Deployment frequency, change lead time, change failure rate and failed deployment recovery time "
                      "of two public repositories, computed by the CTO Powersuit's dora.py from merged pull requests "
@@ -2406,6 +2409,12 @@ def check_dora_public(d):
             grouped = re.findall(r"\bmax(?: by \(([^)]*)\))? \(?dora_\w+", expr) + \
                 re.findall(r"\bmax\(dora_\w+", expr)
             assert selectors == 1 and len(grouped) == 1, f"{where} shows labels without naming them"
+            # Nothing may stand beside that one series: no second metric (`or up`) and no bare selector.
+            rest = re.sub(r'"[^"]*"', "", expr)
+            rest = re.sub(r"(\bdora_\w+)\{[^{}]*\}", r"\1", rest)
+            rest = re.sub(r"\bby \([^)]*\)", "by", rest)
+            other = set(re.findall(r"[A-Za-z_:]\w*", rest)) - {"max", "by", "label_replace", "time"} - DORA_PUBLIC_METRICS
+            assert not other and "{" not in rest, f"{where} holds more than one public series: {sorted(other) or rest}"
             named = {x.strip() for g in re.findall(r"\bby \(([^)]*)\)", expr) for x in g.split(",")}
             assert named <= DORA_PUBLIC_LABELS, f"{where} shows the labels {sorted(named - DORA_PUBLIC_LABELS)}"
     leak = re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b|\.lan\b|localhost|\bhosts?\b|container|proxy|exporter|\bauthor\b|"

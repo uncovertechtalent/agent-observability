@@ -5,6 +5,7 @@ alertmanager/secrets/
 alertmanager/data/
 alert-issues/secrets/
 deploy-exporter/tokens/
+dora-exporter/tokens/
 prometheus/secrets/
 pager/secrets/
 grafana/secrets/

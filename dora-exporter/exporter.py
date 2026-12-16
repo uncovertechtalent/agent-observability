@@ -13,6 +13,7 @@ A failed refresh keeps the last good values (also across restarts) and the time 
 successful run, so a dashboard shows old data as old. Standard library only, plus `gh`.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -42,7 +43,7 @@ CURRENT_DAYS = 30  # dora.py's default window
 WEEKS = 13
 TIMEOUT = 900  # one dora.py run; --gather makes one call per merged pull request
 
-# The same token files deploy-exporter reads, mounted read-only (see its README lines and docker-compose.yml).
+# Token files as deploy-exporter reads them: one per owner, mounted read-only (see docker-compose.yml).
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
 TOKEN_OWNER = os.environ.get("GITHUB_TOKEN_OWNER", "uncovertechtalent")
 TOKEN_DIR = os.environ.get("GITHUB_TOKEN_DIR", "")
@@ -129,12 +130,23 @@ def collect(repo, workflow, today, token):
     return data
 
 
+def dora_version():
+    """The sha256 of dora.py: saved values of another version may have another shape."""
+    try:
+        with open(DORA_PY, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return ""
+
+
 def load_state():
     try:
         with open(STATE_FILE) as f:
             saved = json.load(f)
         known = {r.split("/")[1] for r, _ in REPOS}
-        state.update({k: v for k, v in saved.items() if k in known and "success" in v and "data" in v})
+        version = dora_version()
+        state.update({k: v for k, v in saved.items()
+                      if k in known and "success" in v and "data" in v and v.get("dora") == version})
         log(f"state loaded for {', '.join(sorted(state)) or 'no repository'}")
     except FileNotFoundError:
         log("no state yet")
@@ -161,7 +173,7 @@ def refresh(repo, workflow, now=None):
         log(f"refresh of {name} failed: {e}")
         return False
     with lock:
-        state[name] = {"success": now, "data": data}
+        state[name] = {"success": now, "data": data, "dora": dora_version()}
         try:
             save_state()
         except OSError as e:

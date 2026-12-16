@@ -160,12 +160,12 @@ services:
   dora-exporter:
     build: ./dora-exporter
     environment:
-      - GITHUB_TOKEN=${GITHUB_TOKEN:-}   # the variables and token files of deploy-exporter; nothing new
-      - GITHUB_TOKEN_OWNER=${GITHUB_TOKEN_OWNER:-uncovertechtalent}
-      - GITHUB_TOKEN_DIR=/tokens
+      - GITHUB_TOKEN_DIR=/tokens   # token files only, no token variables
     volumes:
       - dora_exporter_data:/data
-      - ./deploy-exporter/tokens:/tokens:ro
+      # deploy-exporter's token files by default. Better, DORA_TOKEN_DIR=./dora-exporter/tokens with one
+      # token of its own, read-only on the two repositories: then no other owner's token is in reach.
+      - ${DORA_TOKEN_DIR:-./deploy-exporter/tokens}:/tokens:ro
     expose: ["9203"]
     restart: unless-stopped
 

@@ -90,6 +90,20 @@ assert len(re.findall(r"^# TYPE dora_weekly_change_failure_pct ", text, re.M)) =
 assert len(set(re.findall(r"^(dora_\w+\{.*\}) ", text, re.M))) == len(re.findall(r"^dora_", text, re.M))
 
 
+# A list that hit gh's row limit marks the history as incomplete.
+def full(args, token=""):
+    fake(args, token)
+    return "warning: workflow runs hit the 500-row limit; older ones in the window may be missing."
+
+
+assert 'dora_export_truncated{repo="cto-powersuit"} 0' in text
+ex.run_dora = full
+assert ex.refresh(*ex.REPOS[0], NOW)
+assert 'dora_export_truncated{repo="cto-powersuit"} 1' in ex.render()
+ex.run_dora = fake
+assert ex.refresh(*ex.REPOS[0], NOW)
+
+
 # GitHub fails: the last good values and their success time stay, the error counter moves.
 def broken(args, token=""):
     raise RuntimeError("gh: HTTP 502")
@@ -110,6 +124,13 @@ ex.state.clear()
 ex.load_state()
 assert set(ex.state) == {"cto-powersuit", "machinebehavior.io"}
 assert 'dora_change_failure_raw_pct{repo="cto-powersuit"} 25' in ex.render()
+# Values saved under another dora.py are dropped, so their shape cannot break a scrape.
+saved_dora = ex.DORA_PY
+ex.DORA_PY = os.path.join(HERE, "exporter.py")
+ex.state.clear()
+ex.load_state()
+assert ex.state == {}
+ex.DORA_PY = saved_dora
 with open(ex.STATE_FILE, "w") as f:
     f.write("{broken")
 ex.state.clear()
@@ -129,6 +150,8 @@ except RuntimeError as e:
 print("ok: exporter")
 
 if REAL_DORA:
+    with open(REAL_DORA) as f:
+        assert "500-row limit" in f.read(), "dora.py's warning changed: the exporter would miss a truncated list"
     ex.DORA_PY = REAL_DORA
     ex.CAUSES_DIR = os.path.join(HERE, "causes")
     sha = "034dca09ca13dfcc5c7bcbfca9e67f6f40a16786"

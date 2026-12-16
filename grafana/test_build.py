@@ -142,8 +142,10 @@ dora_refuses(lambda d: query(d, 'max by (sha) (dora_failed_merge_run_info)'), "n
 dora_refuses(lambda d: query(d, 'dora_deploys{repo="cto-powersuit"}'), "without naming them")
 dora_refuses(lambda d: query(d, 'max by (instance) (dora_deploys)'), "shows the labels")
 dora_refuses(lambda d: query(d, 'max(dora_deploys{repo="$repo"})'), "Grafana variable")
+dora_refuses(lambda d: query(d, 'max(dora_deploys{repo="cto-powersuit"}) or up'), "more than one public series")
+dora_refuses(lambda d: query(d, 'max(dora_deploys) or {job="node"}'), "more than one public series")
 dora_refuses(lambda d: panel(d, "Deploys").update(description="Served by the container on the house host."), "in the public JSON")
 dora_refuses(lambda d: panel(d, "Deploys").update(description="Read from 192.0.2.1."), "in the public JSON")
 dora_refuses(lambda d: panel(d, "Deploys").update(description="By pull request author."), "in the public JSON")
 
-print("ok: the DORA public cut passes and refuses 9 planted faults")
+print("ok: the DORA public cut passes and refuses 11 planted faults")
