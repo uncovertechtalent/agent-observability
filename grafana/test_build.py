@@ -7,6 +7,7 @@ build to stop with the named assertion; the unchanged cut must pass.
 """
 
 import importlib.util
+import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -105,3 +106,44 @@ for p in ct["panels"]:
         assert "__from" not in t["expr"] and "__to" not in t["expr"], f"FAIL: {p['title']} uses a time variable a public dashboard does not interpolate"
 
 print("ok: the Chain Traveler public cut passes and refuses 7 planted faults")
+
+
+# ---- DORA metrics (public): the numbers of two public repositories, nothing about the house
+dora = build.dora_metrics_public()
+assert dora["uid"] == "dora-metrics-public" and dora["templating"]["list"] == [] and not dora.get("annotations")
+assert dora["title"].startswith("DORA metrics (DevOps Research and Assessment)")
+dora_titles = {p["title"] for p in dora["panels"]}
+for kept in ("Read this first", "Deployment frequency", "Change lead time", "Recovery time, change-caused",
+             "Idle red time", "Change failures by cause per week", "Data age"):
+    assert kept in dora_titles, f"FAIL: {kept} is not in the public DORA cut"
+for dropped in ("Failed merge runs, last 30 days", "Failed refreshes, 7 days", build.DORA_INTERNAL_ROW):
+    assert dropped not in dora_titles, f"FAIL: {dropped} is in the public DORA cut"
+assert not any(band in json.dumps(dora) for band in ("Elite", "High performer", "Medium performer", "Low performer"))
+
+
+def dora_refuses(edit, needle):
+    d = copy.deepcopy(dora)
+    edit(d)
+    try:
+        build.check_dora_public(d)
+    except AssertionError as e:
+        assert needle in str(e), f"stopped for another reason: {e}"
+        return
+    raise SystemExit(f"FAIL: the DORA cut passed with a planted fault ({needle})")
+
+
+def query(d, expr):
+    panel(d, "Deploys")["targets"][0].update(expr=expr)
+
+
+dora_refuses(lambda d: d["templating"]["list"].append({"name": "repo"}), "template variables")
+dora_refuses(lambda d: d.update(annotations={"list": [{"name": "deploys"}]}), "annotations")
+dora_refuses(lambda d: query(d, 'max by (sha) (dora_failed_merge_run_info)'), "not public")
+dora_refuses(lambda d: query(d, 'dora_deploys{repo="cto-powersuit"}'), "without naming them")
+dora_refuses(lambda d: query(d, 'max by (instance) (dora_deploys)'), "shows the labels")
+dora_refuses(lambda d: query(d, 'max(dora_deploys{repo="$repo"})'), "Grafana variable")
+dora_refuses(lambda d: panel(d, "Deploys").update(description="Served by the container on the house host."), "in the public JSON")
+dora_refuses(lambda d: panel(d, "Deploys").update(description="Read from 192.0.2.1."), "in the public JSON")
+dora_refuses(lambda d: panel(d, "Deploys").update(description="By pull request author."), "in the public JSON")
+
+print("ok: the DORA public cut passes and refuses 9 planted faults")
