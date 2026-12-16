@@ -1,0 +1,76 @@
+{
+  "_comment": "dora.py --causes format. Each cause is taken from the failed step's log of that run. idle marks an outage in which main waited for the pin pull request; dora.py reads it from the first red run. A failure with no entry is counted 'unknown' (unclassified): the runs before 2026-11-15 are not classified yet.",
+  "by_sha": {
+    "d0d08d1a6dfd74c5966c7cc299427fb3452cca13": {
+      "cause": "pin-drift",
+      "idle": true,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0; the record commit that opens the outage, red until the pin pull request 246"
+    },
+    "0760d3fc2b3e4e510815eb4a515e180f8330d65f": {
+      "cause": "pin-drift",
+      "idle": true,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0; main stayed red until the pin pull request 246, opened 2026-11-25"
+    },
+    "6e3978aa2468c29c6fef690049d9399e3f9f50d6": {
+      "cause": "pin-drift",
+      "idle": false,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0; the first attempt also hit the artifact flake"
+    },
+    "fb1b44f9a77808faaa1a45f5c3eb9752d4ec20a8": {
+      "cause": "pin-drift",
+      "idle": false,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0"
+    },
+    "a4896c091b73b8f2e912f99ca2f9dc8ee1b30d52": {
+      "cause": "pin-drift",
+      "idle": false,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0"
+    },
+    "c0d8d272ed1f637964383e1f1e7ec96ba5cf11ec": {
+      "cause": "pin-drift",
+      "idle": false,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0"
+    },
+    "0f29f4093bca303b3330e7c91a6ddf7f4bd97f0b": {
+      "cause": "infra",
+      "idle": false,
+      "note": "Deploy to Pages failed: fetching the github-pages artifact metadata (the change passed its checks)"
+    },
+    "185fd3faa121da68aace4ca9fc509f31abd7ef29": {
+      "cause": "infra",
+      "idle": false,
+      "note": "Deploy to Pages failed: fetching the github-pages artifact metadata (the change passed its checks)"
+    },
+    "18b1a4dcf6ff9d2516888f18dccfd09323a333f5": {
+      "cause": "infra",
+      "idle": false,
+      "note": "Deploy to Pages failed: fetching the github-pages artifact metadata (the change passed its checks)"
+    },
+    "1716eb1b4598e585d1ff203cc9ae25c39a99f03a": {
+      "cause": "infra",
+      "idle": false,
+      "note": "Deploy to Pages failed: fetching the github-pages artifact metadata (the change passed its checks)"
+    },
+    "bf01684996dc6fbaec8767ca1f8a83a9504f3e14": {
+      "cause": "infra",
+      "idle": false,
+      "note": "Deploy to Pages failed: fetching the github-pages artifact metadata (the change passed its checks)"
+    },
+    "17a046e161900936150af0aa884832ba36d84acd": {
+      "cause": "pin-drift",
+      "idle": true,
+      "note": "pinned release check failed: cto-powersuit v0.7.0 was out and the site pinned v0.6.1; main waited for the pin pull request 305"
+    },
+    "bd9243a826359d183a0c9e3eaf3bbf56a42ef9c5": {
+      "cause": "pin-drift",
+      "idle": false,
+      "note": "pinned release check failed: cto-powersuit v0.7.0 was out and the site pinned v0.6.1"
+    },
+    "b5998eaf49989d4f30c7897180b998fda6bbb40a": {
+      "cause": "pin-drift",
+      "idle": false,
+      "note": "pinned release check failed: cto-powersuit v0.7.0 was out and the site pinned v0.6.1"
+    }
+  },
+  "by_run": {}
+}

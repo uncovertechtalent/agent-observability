@@ -250,7 +250,7 @@
         "defaults": {
           "unit": "h",
           "decimals": 1,
-          "noValue": "none classified"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },
@@ -877,7 +877,7 @@
     {
       "type": "barchart",
       "title": "Recovery time per week, change-caused median",
-      "description": "Empty while no failure is classified as change-caused.",
+      "description": "Empty when no outage was classified as caused by a change.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -947,7 +947,7 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "no change-caused recovery classified"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },
@@ -1355,7 +1355,7 @@
         "defaults": {
           "unit": "h",
           "decimals": 1,
-          "noValue": "none classified"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },
@@ -1982,7 +1982,7 @@
     {
       "type": "barchart",
       "title": "Recovery time per week, change-caused median",
-      "description": "Empty while no failure is classified as change-caused.",
+      "description": "Empty when no outage was classified as caused by a change.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2052,7 +2052,7 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "no change-caused recovery classified"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },

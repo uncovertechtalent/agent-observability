@@ -2336,7 +2336,7 @@ def dora_metrics():
                                    "percent", description="Only failures classified as caused by the change. "
                                    "Unclassified failures are not counted."), 4, 4))
         p.append(L.place(dora_stat("Recovery time, change-caused", f"max(dora_restore_hours{r})", "h", decimals=1,
-                                   empty="none classified", description="Median from red to green for failures classified "
+                                   empty="none classified as change-caused", description="Median from red to green for failures classified "
                                    "as change-caused, idle time left out."), 6, 4))
         p.append(L.place(dora_stat("Deploys", f"max(dora_deploys{r})", "short",
                                    description="Merges to main, last 30 days."), 3, 4))
@@ -2370,9 +2370,9 @@ def dora_metrics():
                                      "percent", t["change_failure_pct"], series="rate"), 12, 8))
         p.append(L.place(dora_weekly("Recovery time per week, change-caused median",
                                      f"max by (period) (dora_weekly_restore_hours{r})", "h", t["restore_median_h"],
-                                     value_name="median hours", description="Empty while no failure is classified as "
-                                     "change-caused."), 12, 8))
-        p[-1]["fieldConfig"]["defaults"]["noValue"] = "no change-caused recovery classified"
+                                     value_name="median hours", description="Empty when no outage was classified as "
+                                     "caused by a change."), 12, 8))
+        p[-1]["fieldConfig"]["defaults"]["noValue"] = "none classified as change-caused"
         p.append(L.place(dora_weekly("Change failures by cause per week",
                                      DORA_UNCLASSIFIED.format(f"max by (period, cause) (dora_weekly_change_failures{r})"),
                                      "short", series="cause", stack=True), 12, 8))
