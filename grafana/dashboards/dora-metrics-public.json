@@ -250,7 +250,7 @@
         "defaults": {
           "unit": "h",
           "decimals": 1,
-          "noValue": "no change-caused outage"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },
@@ -947,7 +947,7 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "no change-caused outage"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },
@@ -1355,7 +1355,7 @@
         "defaults": {
           "unit": "h",
           "decimals": 1,
-          "noValue": "no change-caused outage"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },
@@ -2052,7 +2052,7 @@
           "color": {
             "mode": "palette-classic"
           },
-          "noValue": "no change-caused outage"
+          "noValue": "none classified as change-caused"
         },
         "overrides": []
       },

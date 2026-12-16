@@ -1,6 +1,11 @@
 {
-  "_comment": "dora.py --causes format. Each cause is taken from the failed step's log of that run. idle marks an outage in which main waited for the pin pull request; dora.py reads it from the first red run. A failure with no entry is counted 'unknown' (unclassified): the runs before 2026-11-16 are not classified yet.",
+  "_comment": "dora.py --causes format. Each cause is taken from the failed step's log of that run. idle marks an outage in which main waited for the pin pull request; dora.py reads it from the first red run. A failure with no entry is counted 'unknown' (unclassified): the runs before 2026-11-15 are not classified yet.",
   "by_sha": {
+    "d0d08d1a6dfd74c5966c7cc299427fb3452cca13": {
+      "cause": "pin-drift",
+      "idle": true,
+      "note": "pinned release check failed: cto-powersuit v0.5.0 was out and the site pinned v0.4.0; the record commit that opens the outage, red until the pin pull request 246"
+    },
     "0760d3fc2b3e4e510815eb4a515e180f8330d65f": {
       "cause": "pin-drift",
       "idle": true,
