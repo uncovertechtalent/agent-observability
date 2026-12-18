@@ -76,9 +76,11 @@ MAX_AGE = 7 * 86400 - 3600
 
 # public=False: the repo is private, so run titles, commit SHAs and URLs stay out of Loki.
 # deploy_jobs: the jobs that put a build in front of readers; all of them must succeed (checked 2026-12-18).
+# optional_deploy_jobs: may be skipped by a switch (machinebehavior.io runs its S3 job only while the repository
+# variable S3_DEPLOY is on); a failure or a cancel counts like one of deploy_jobs.
 SITES = json.loads(os.environ.get("SITES_JSON", "null")) or [
     {"site": "machinebehavior.io", "repo": "uncovertechtalent/machinebehavior.io", "workflow": "Conformity", "public": True,
-     "deploy_jobs": ["Deploy to Pages", "Deploy to S3 and CloudFront"]},
+     "deploy_jobs": ["Deploy to Pages"], "optional_deploy_jobs": ["Deploy to S3 and CloudFront"]},
     {"site": "tychat.io", "repo": "uncovertechtalent/tychat.io", "workflow": "Conformity", "public": True,
      "deploy_jobs": ["Deploy to Pages"]},
     {"site": "uncovertechtalent.com", "repo": "uncovertechtalent-git/uncovertechtalent",
@@ -184,19 +186,22 @@ def build_record(cfg, run):
     return rec
 
 
-def judge_main(jobs, deploy_jobs):
+def judge_main(jobs, deploy_jobs, optional=(), run_conclusion=None):
     """What a run on main put in front of readers, from its jobs: blocked (the Gate step failed), deployed (every
-    deploy job succeeded), cancelled (the run or a deploy job was cancelled), or failed (anything else: a deploy job
-    failed, was skipped after a failed build, or is missing). The run's own conclusion is not used."""
+    deploy job succeeded, and every optional one succeeded or was skipped or is absent), cancelled (the run or a deploy
+    job was cancelled), or failed (anything else: a deploy job failed, was skipped after a failed build, or is
+    missing). The run's own conclusion counts only for cancelled: a run cancelled after its deploy jobs went out
+    still deployed."""
     if any(s.get("name") == "Gate" and s.get("conclusion") == "failure" for j in jobs for s in j.get("steps") or []):
         return "blocked"
     by_name = {}
     for j in jobs:
         by_name.setdefault(j.get("name"), j.get("conclusion"))
     got = [by_name.get(n) for n in deploy_jobs]
-    if got and all(c == "success" for c in got):
+    extra = [by_name.get(n) for n in optional]
+    if got and all(c == "success" for c in got) and all(c in (None, "success", "skipped") for c in extra):
         return "deployed"
-    if "cancelled" in got:
+    if "cancelled" in got + extra or run_conclusion == "cancelled":
         return "cancelled"
     return "failed"
 
@@ -213,8 +218,16 @@ def poll_main(cfg, runs):
     run = max(mains, key=lambda r: r["updated_at"])
     if (state["main"].get(cfg["site"]) or {}).get("run_id") == run["id"]:
         return
-    jobs = gh(f"repos/{cfg['repo']}/actions/runs/{run['id']}/jobs?per_page=50")["jobs"]
-    result = "cancelled" if run.get("conclusion") == "cancelled" else judge_main(jobs, cfg["deploy_jobs"])
+    try:  # a failed read is tried again on the next poll; it must not mark the whole poll as failed
+        jobs = gh(f"repos/{cfg['repo']}/actions/runs/{run['id']}/jobs?per_page=50")["jobs"]
+    except Exception as e:
+        log("main run jobs fetch failed", cfg["site"], run["id"], e)
+        return
+    names = {j.get("name") for j in jobs}
+    for n in cfg["deploy_jobs"]:
+        if n not in names:  # judged failed; a renamed job needs deploy_jobs changed, so say which one
+            log(f"{cfg['site']} main run {run.get('run_number')}: no job named {n!r}; judged failed")
+    result = judge_main(jobs, cfg["deploy_jobs"], cfg.get("optional_deploy_jobs", ()), run.get("conclusion"))
     with lock:
         state["main"][cfg["site"]] = {"run_id": run["id"], "finished": run["updated_at"], "result": result}
     log(f"{cfg['site']} main run {run.get('run_number')} judged {result}")

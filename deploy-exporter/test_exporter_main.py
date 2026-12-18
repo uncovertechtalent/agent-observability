@@ -7,7 +7,8 @@ from unittest import mock
 
 import exporter
 
-DEPLOY = ["Deploy to Pages", "Deploy to S3 and CloudFront"]
+DEPLOY = ["Deploy to Pages"]
+OPTIONAL = ["Deploy to S3 and CloudFront"]
 
 
 def job(name, conclusion, gate=None):
@@ -22,7 +23,7 @@ def run(i, conclusion="success", branch="main", event="push", minute=0):
 
 class Judge(unittest.TestCase):
     def judge(self, *jobs):
-        return exporter.judge_main(list(jobs), DEPLOY)
+        return exporter.judge_main(list(jobs), DEPLOY, OPTIONAL)
 
     def test_red_advisory_job_still_deployed(self):
         self.assertEqual(self.judge(job("Conformity checks", "success", "success"), job("Script tests", "failure"),
@@ -40,7 +41,17 @@ class Judge(unittest.TestCase):
     def test_skipped_after_a_failed_build_and_missing_job_are_failed(self):
         self.assertEqual(self.judge(job("build", "failure"), job("Deploy to Pages", "skipped"),
                                     job("Deploy to S3 and CloudFront", "skipped")), "failed")
-        self.assertEqual(self.judge(job("Deploy to Pages", "success")), "failed")
+        self.assertEqual(self.judge(job("Build", "success")), "failed")
+
+    def test_optional_job_switched_off_or_absent_still_deployed(self):
+        self.assertEqual(self.judge(job("Deploy to Pages", "success"), job("Deploy to S3 and CloudFront", "skipped")),
+                         "deployed")
+        self.assertEqual(self.judge(job("Deploy to Pages", "success")), "deployed")
+
+    def test_run_cancelled_after_the_deploy_still_deployed(self):
+        self.assertEqual(exporter.judge_main([job("Deploy to Pages", "success"), job("Script tests", "cancelled")],
+                                             DEPLOY, OPTIONAL, "cancelled"), "deployed")
+        self.assertEqual(exporter.judge_main([job("Deploy to Pages", "skipped")], DEPLOY, OPTIONAL, "cancelled"), "cancelled")
 
     def test_cancelled(self):
         self.assertEqual(self.judge(job("Deploy to Pages", "cancelled"), job("Deploy to S3 and CloudFront", "success")),
@@ -86,6 +97,11 @@ class PollMain(unittest.TestCase):
         with self.gh([job("Deploy to Pages", "skipped")]):
             exporter.poll_main(self.cfg, [run(1, "cancelled")])
         self.assertEqual(exporter.state["main"]["s"]["result"], "cancelled")
+
+    def test_a_failed_read_leaves_the_state_and_the_poll_alone(self):
+        with mock.patch.object(exporter, "gh", side_effect=OSError("timeout")):
+            exporter.poll_main(self.cfg, [run(1)])
+        self.assertEqual(exporter.state["main"], {})
 
     def test_metric_has_every_result_per_site(self):
         exporter.state["main"]["s"] = {"run_id": 1, "finished": "2026-12-18T10:00:00Z", "result": "blocked"}
