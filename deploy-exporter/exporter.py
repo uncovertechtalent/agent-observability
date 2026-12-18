@@ -6,6 +6,10 @@ in job="site-gate-checks", stamped with the time it finished. Grafana draws the 
 The latest state of each site (last run, gate result per check, map size, the
 decision-probe fold rates) is served as Prometheus metrics on :9201.
 
+What readers get is judged on its own: site_deploy_main_last takes the newest completed run of the
+workflow on main that is not a pull request, and reads its deploy jobs and its Gate step. A run that
+is red only in an advisory job still deployed; a pull request run deploys nothing.
+
 Nothing in the site repos changes: the exporter only reads the GitHub API and the
 sites' public JSON, so it also sees runs that died before any step could report.
 Standard library only.
@@ -71,17 +75,24 @@ PORT = int(os.environ.get("PORT", "9201"))
 MAX_AGE = 7 * 86400 - 3600
 
 # public=False: the repo is private, so run titles, commit SHAs and URLs stay out of Loki.
+# deploy_jobs: the jobs that put a build in front of readers; all of them must succeed (checked 2026-12-18).
+# optional_deploy_jobs: may be skipped by a switch (machinebehavior.io runs its S3 job only while the repository
+# variable S3_DEPLOY is on); a failure or a cancel counts like one of deploy_jobs.
 SITES = json.loads(os.environ.get("SITES_JSON", "null")) or [
-    {"site": "machinebehavior.io", "repo": "uncovertechtalent/machinebehavior.io", "workflow": "Conformity", "public": True},
-    {"site": "tychat.io", "repo": "uncovertechtalent/tychat.io", "workflow": "Conformity", "public": True},
+    {"site": "machinebehavior.io", "repo": "uncovertechtalent/machinebehavior.io", "workflow": "Conformity", "public": True,
+     "deploy_jobs": ["Deploy to Pages"], "optional_deploy_jobs": ["Deploy to S3 and CloudFront"]},
+    {"site": "tychat.io", "repo": "uncovertechtalent/tychat.io", "workflow": "Conformity", "public": True,
+     "deploy_jobs": ["Deploy to Pages"]},
     {"site": "uncovertechtalent.com", "repo": "uncovertechtalent-git/uncovertechtalent",
-     "workflow": "Deploy Hugo site to Pages", "public": False},
+     "workflow": "Deploy Hugo site to Pages", "public": False, "deploy_jobs": ["deploy"]},
 ]
+MAIN = os.environ.get("MAIN_BRANCH", "main")
+RESULTS = ("deployed", "blocked", "failed", "cancelled")
 PROBE_URL = os.environ.get("PROBE_URL", "https://machinebehavior.io/conformity/probes/latest.json")
 CHECK_STATE = {"fail": 0, "pending": 1, "partial": 2, "pass": 3}
 NOISE_STEPS = re.compile(r"^(Set up job|Complete job|Post )")
 
-state = {"seen": {}, "counts": {}, "latest": {}, "probe": None, "errors": 0, "last_poll": 0}
+state = {"seen": {}, "counts": {}, "latest": {}, "main": {}, "probe": None, "errors": 0, "last_poll": 0}
 lock = threading.Lock()
 
 
@@ -175,6 +186,53 @@ def build_record(cfg, run):
     return rec
 
 
+def judge_main(jobs, deploy_jobs, optional=(), run_conclusion=None):
+    """What a run on main put in front of readers, from its jobs: blocked (the Gate step failed), deployed (every
+    deploy job succeeded, and every optional one succeeded or was skipped or is absent), cancelled (the run or a deploy
+    job was cancelled), or failed (anything else: a deploy job failed, was skipped after a failed build, or is
+    missing). The run's own conclusion counts only for cancelled: a run cancelled after its deploy jobs went out
+    still deployed."""
+    if any(s.get("name") == "Gate" and s.get("conclusion") == "failure" for j in jobs for s in j.get("steps") or []):
+        return "blocked"
+    by_name = {}
+    for j in jobs:
+        by_name.setdefault(j.get("name"), j.get("conclusion"))
+    got = [by_name.get(n) for n in deploy_jobs]
+    extra = [by_name.get(n) for n in optional]
+    if got and all(c == "success" for c in got) and all(c in (None, "success", "skipped") for c in extra):
+        return "deployed"
+    if "cancelled" in got + extra or run_conclusion == "cancelled":
+        return "cancelled"
+    return "failed"
+
+
+def is_main_run(run):
+    return run.get("head_branch") == MAIN and run.get("event") != "pull_request"
+
+
+def poll_main(cfg, runs):
+    """Judge the newest completed run on main, once per run."""
+    mains = [r for r in runs if is_main_run(r)]
+    if not mains or not cfg.get("deploy_jobs"):
+        return
+    run = max(mains, key=lambda r: r["updated_at"])
+    if (state["main"].get(cfg["site"]) or {}).get("run_id") == run["id"]:
+        return
+    try:  # a failed read is tried again on the next poll; it must not mark the whole poll as failed
+        jobs = gh(f"repos/{cfg['repo']}/actions/runs/{run['id']}/jobs?per_page=50")["jobs"]
+    except Exception as e:
+        log("main run jobs fetch failed", cfg["site"], run["id"], e)
+        return
+    names = {j.get("name") for j in jobs}
+    for n in cfg["deploy_jobs"]:
+        if n not in names:  # judged failed; a renamed job needs deploy_jobs changed, so say which one
+            log(f"{cfg['site']} main run {run.get('run_number')}: no job named {n!r}; judged failed")
+    result = judge_main(jobs, cfg["deploy_jobs"], cfg.get("optional_deploy_jobs", ()), run.get("conclusion"))
+    with lock:
+        state["main"][cfg["site"]] = {"run_id": run["id"], "finished": run["updated_at"], "result": result}
+    log(f"{cfg['site']} main run {run.get('run_number')} judged {result}")
+
+
 def push_loki(rec):
     if not LOKI or time.time() - ts(rec["finished"]) > MAX_AGE:
         return
@@ -221,6 +279,7 @@ def poll_site(cfg):
             if not prev or ts(rec["finished"]) >= ts(prev["finished"]):
                 state["latest"][cfg["site"]] = rec
         log(f"{cfg['site']} run {rec['run_number']} {rec['outcome']} {rec['duration_s']}s gate={rec.get('gate')}")
+    poll_main(cfg, runs)
     return old
 
 
@@ -277,7 +336,7 @@ def metrics():
             out.append(f"{name}{{{lab}}} {v}" if lab else f"{name} {v}")
 
     with lock:
-        latest, counts, probe = dict(state["latest"]), dict(state["counts"]), state["probe"]
+        latest, counts, probe, main = dict(state["latest"]), dict(state["counts"]), state["probe"], dict(state["main"])
         m("site_deploy_runs_total", "counter", "Completed deploy runs seen, by outcome (deployed, blocked by the gate, failed, cancelled).",
           [({"site": k.split("|")[0], "outcome": k.split("|")[1]}, v) for k, v in sorted(counts.items())])
         m("site_deploy_last_finished_timestamp_seconds", "gauge", "When the latest deploy run finished.",
@@ -286,6 +345,11 @@ def metrics():
           [({"site": s}, r["duration_s"]) for s, r in latest.items()])
         m("site_deploy_last_deployed", "gauge", "1 if the latest run deployed, 0 if it was blocked, failed or cancelled.",
           [({"site": s}, int(r["outcome"] == "deployed")) for s, r in latest.items()])
+        m("site_deploy_main_last", "gauge", "Newest deploy attempt from main, judged by its deploy jobs and its Gate "
+          "step: 1 on the current result (deployed, blocked, failed, cancelled), 0 on the others.",
+          [({"site": s, "result": res}, int(r["result"] == res)) for s, r in sorted(main.items()) for res in RESULTS])
+        m("site_deploy_main_last_timestamp_seconds", "gauge", "When the newest run on main that was judged finished.",
+          [({"site": s}, ts(r["finished"])) for s, r in sorted(main.items())])
         m("site_deploy_last_job_duration_seconds", "gauge", "Job durations in the latest run.",
           [({"site": s, "gh_job": j["name"]}, j["duration_s"]) for s, r in latest.items() for j in r["jobs"]])
         m("site_conformity_check_state", "gauge", "Gate check in the latest run: 0 fail, 1 pending, 2 partial, 3 pass.",
@@ -324,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     try:
         saved = json.load(open(STATE_FILE))
-        state.update({k: saved[k] for k in ("seen", "counts", "latest", "probe") if k in saved})
+        state.update({k: saved[k] for k in ("seen", "counts", "latest", "main", "probe") if k in saved})
         log(f"state loaded: {sum(len(v) for v in state['seen'].values())} runs seen")
     except FileNotFoundError:
         log("no state yet; backfilling from the GitHub API")

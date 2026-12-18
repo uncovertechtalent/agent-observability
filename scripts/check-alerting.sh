@@ -9,6 +9,7 @@
 #    Prometheus's) has a known severity and routes to the receivers that severity promises.
 # 4. The unit tests of the ticket receiver and of the pager, and the pager image imports its code.
 # 5. The AWS cost exporter's offline test (its metrics on a made-up cache, no AWS).
+# 6. deploy-exporter's offline tests: tokens, and how the newest run on main is judged.
 set -euo pipefail
 
 PROM_IMAGE=prom/prometheus:v3.5.0
@@ -115,5 +116,9 @@ docker run --rm -v "$PWD/client/battery:/app:ro" -w /app -e PYTHONDONTWRITEBYTEC
 echo "== aws-cost-exporter offline test (stdlib only)"
 docker run --rm -v "$PWD/aws-cost-exporter:/app:ro" -w /app -e PYTHONDONTWRITEBYTECODE=1 "$PY_IMAGE" \
   python -I test_exporter.py
+
+echo "== deploy-exporter offline tests (stdlib only)"
+docker run --rm -v "$PWD/deploy-exporter:/app:ro" -w /app -e PYTHONDONTWRITEBYTECODE=1 "$PY_IMAGE" \
+  python -m unittest test_exporter_main test_exporter_tokens
 
 [ "$fail" = 0 ] && echo "== all checks passed" || { echo "== checks FAILED"; exit 1; }

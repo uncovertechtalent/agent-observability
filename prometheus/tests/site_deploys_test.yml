@@ -1,0 +1,61 @@
+# promtool test rules prometheus/tests/site_deploys_test.yml
+# Written by the SRE desk under the CTO seat, 18 December 2026.
+rule_files:
+  - ../rules/site_deploys.yml
+
+evaluation_interval: 1m
+
+tests:
+  # A failed Pages deploy from 10 to 20 minutes, then a deployed run; a blocked run on the other site from minute 5.
+  - interval: 1m
+    input_series:
+      - series: 'site_deploy_main_last{site="machinebehavior.io",result="deployed"}'
+        values: '1x9 0x10 1x10'
+      - series: 'site_deploy_main_last{site="machinebehavior.io",result="failed"}'
+        values: '0x9 1x10 0x10'
+      - series: 'site_deploy_main_last{site="tychat.io",result="deployed"}'
+        values: '1x4 0x25'
+      - series: 'site_deploy_main_last{site="tychat.io",result="blocked"}'
+        values: '0x4 1x25'
+      - series: 'site_deploy_exporter_last_poll_timestamp_seconds'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: SiteDeployFailed
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: SiteDeployFailed
+        exp_alerts:
+          - exp_labels: {severity: ticket, site: machinebehavior.io, result: failed}
+            exp_annotations:
+              summary: "The last deploy of machinebehavior.io from main ended failed; readers keep the previous build."
+              runbook_url: https://machinebehavior.io/inside/docs/eng/runbook-pages-artifact/
+      - eval_time: 25m
+        alertname: SiteDeployFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SiteDeployBlocked
+        exp_alerts:
+          - exp_labels: {severity: ticket, site: tychat.io, result: blocked}
+            exp_annotations:
+              summary: "The gate blocked the last deploy of tychat.io from main; the previous build stays live."
+              runbook_url: https://machinebehavior.io/inside/docs/eng/runbook-gate-blocked/
+      - eval_time: 25m
+        alertname: SiteDeployExporterStale
+        exp_alerts: []
+
+  # Polls stop at minute 0: stale from 15 minutes, ticket after 5 more.
+  - interval: 1m
+    input_series:
+      - series: 'site_deploy_exporter_last_poll_timestamp_seconds'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: SiteDeployExporterStale
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: SiteDeployExporterStale
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations:
+              summary: The deploy exporter has not finished a poll in 15 minutes; deploy results are not being read.

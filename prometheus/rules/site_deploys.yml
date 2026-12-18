@@ -1,0 +1,30 @@
+# Deploys of the public sites from main, from deploy-exporter. A failed or blocked deploy leaves the previous
+# build live, so readers see no outage: ticket, not page. Judged by the deploy jobs and the Gate step of the newest
+# run on main (site_deploy_main_last), never by a run's overall result or by a pull request run: an advisory job
+# can be red while the deploy went out. A stopped exporter is caught by TargetDown (lan.yml); one that runs but
+# cannot read GitHub by SiteDeployExporterStale. Tracked in machinebehavior.io issue 396.
+groups:
+  - name: site_deploys
+    rules:
+      - alert: SiteDeployFailed
+        expr: site_deploy_main_last{result=~"failed|cancelled"} == 1
+        for: 2m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The last deploy of {{ $labels.site }} from main ended {{ $labels.result }}; readers keep the previous build."
+          runbook_url: https://machinebehavior.io/inside/docs/eng/runbook-pages-artifact/
+
+      - alert: SiteDeployBlocked
+        expr: site_deploy_main_last{result="blocked"} == 1
+        for: 2m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The gate blocked the last deploy of {{ $labels.site }} from main; the previous build stays live."
+          runbook_url: https://machinebehavior.io/inside/docs/eng/runbook-gate-blocked/
+
+      - alert: SiteDeployExporterStale
+        expr: time() - site_deploy_exporter_last_poll_timestamp_seconds > 15 * 60
+        for: 5m
+        labels: {severity: ticket}
+        annotations:
+          summary: The deploy exporter has not finished a poll in 15 minutes; deploy results are not being read.
