@@ -33,8 +33,8 @@
     },
     {
       "type": "stat",
-      "title": "Latest run deployed",
-      "description": "1 when the latest run deployed. A run the gate blocked leaves the previous build live and shows here as not deployed.",
+      "title": "Latest deploy from main",
+      "description": "1 when the newest run on main put its build in front of readers, judged by its deploy jobs. A red advisory job does not count against it, and a pull request run is not read. A run the gate blocked or a failed deploy leaves the previous build live and shows here as not deployed.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -45,7 +45,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "site_deploy_last_deployed",
+          "expr": "site_deploy_main_last{result=\"deployed\"}",
           "refId": "A",
           "legendFormat": "{{site}}",
           "instant": true

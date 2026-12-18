@@ -737,8 +737,10 @@ def site_deploys():
 
     p = [L.row("Right now")]
 
-    last = stat("Latest run deployed", "site_deploy_last_deployed", legend="{{site}}",
-                description="1 when the latest run deployed. A run the gate blocked leaves the previous build live and shows here as not deployed.")
+    last = stat("Latest deploy from main", 'site_deploy_main_last{result="deployed"}', legend="{{site}}",
+                description="1 when the newest run on main put its build in front of readers, judged by its deploy jobs. "
+                            "A red advisory job does not count against it, and a pull request run is not read. A run the gate "
+                            "blocked or a failed deploy leaves the previous build live and shows here as not deployed.")
     last["fieldConfig"]["defaults"]["mappings"] = deployed_map
     last["options"].update(colorMode="background", graphMode="none", textMode="value_and_name")
     p.append(L.place(now(last), 9, 5))
