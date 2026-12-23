@@ -155,9 +155,11 @@ print("ok: the DORA public cut passes and refuses 11 planted faults")
 # ---- Site audience: the browser classes are the ones site-infra's stats/site_visits.py writes
 aud = build.site_audience()
 exprs = {p["title"]: [t["expr"] for t in p["targets"]] for p in aud["panels"] if p.get("targets")}
-heat = exprs["Visitor classes per hour"]
+heat = exprs["People, and what they send, per hour"] + exprs["Machines per hour"]
+assert not any(f'visitor="{v}"' in e for v in ("robot", "scanner") for e in exprs["People, and what they send, per hour"]), "FAIL: robots set the readers' scale"
 assert [next((v for v in ("reader", "possible", "robot", "scanner") if f'visitor="{v}"' in e), "bot") for e in heat] == \
     ["reader", "possible", "bot", "bot", "bot", "bot", "bot", "robot", "scanner"], "FAIL: heatmap rows"
+assert all(p["options"]["color"]["min"] == 0 for p in aud["panels"] if p["type"] == "heatmap"), "FAIL: single page views are drawn invisible"
 assert len(set(heat)) == len(heat), "FAIL: two heatmap rows count the same thing"
 assert [t for t, es in exprs.items() if any('agent="human"' in e for e in es)] == \
     ["Browsers that loaded a stylesheet, script or font, per hour (the old Human row)"], "FAIL: another panel counts unsorted browsers"

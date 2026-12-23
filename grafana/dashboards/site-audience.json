@@ -94,7 +94,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 0,
@@ -137,7 +140,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 4,
@@ -180,7 +186,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 8,
@@ -223,7 +232,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 12,
@@ -266,7 +278,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 15,
@@ -309,7 +324,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 18,
@@ -352,7 +370,10 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "text": {
+          "valueSize": 44
+        }
       },
       "gridPos": {
         "x": 21,
@@ -377,8 +398,8 @@
     },
     {
       "type": "heatmap",
-      "title": "Visitor classes per hour",
-      "description": "Rows are visitor classes, columns are hours, colour is page views on an exponential scale (robots outnumber readers by far). A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after. Rows 1, 2, 8 and 9 arrive about 50 minutes late, once a visit is over. Browser classes start in late December 2026: older logs could not be sorted. 1 Reader: Fetched the page's fonts, moved at a person's pace, and came from a link on another site or opened several pages. A headless browser that does all of that still counts. 2 Possible reader: Fetched the fonts, but opened one page without a referrer, or uses an outdated browser: a person who typed the address, or a robot. 3 LLM for a user: An assistant opening a page because someone asked it something: ChatGPT-User, Claude-User, Perplexity-User and the like. Not training or index crawls. 4 Link preview: A platform fetching a link card because someone pasted a link: LinkedIn, Facebook, X, Slack, Discord, Telegram, WhatsApp, Reddit, Mastodon. Pages and preview images; robots.txt left out. 5 AI crawler: Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, meta-webindexer and the like. 6 Search crawler: Search engine crawlers: Googlebot, bingbot, Applebot, YandexBot and the like. 7 Other bot: Everything else that announces itself as a bot or script: SEO tools, monitors, generic crawlers. Our own clients (parity check, /map/ crawler, deploy exporter) are left out. 8 Robot posing as a browser: A browser User-Agent that fetched no fonts, or opened pages faster than anyone clicks. 9 Scanner: A browser User-Agent that asked for three or more things that do not exist, such as /.env: someone looking for a way in. Counted here are the real pages it opened on the way.",
+      "title": "People, and what they send, per hour",
+      "description": "Rows are visitor classes, columns are hours. The stronger the colour, the more page views; the scale is this panel's own, so robots do not drown it. A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after. Browser classes arrive about 50 minutes late, once a visit is over. Browser classes start in late December 2026: older logs could not be sorted. 1 Reader: Fetched the page's fonts, moved at a person's pace, and came from a link on another site or opened several pages. A headless browser that does all of that still counts. 2 Possible reader: Fetched the fonts, but opened one page without a referrer, or uses an outdated browser: a person who typed the address, or a robot. 3 LLM for a user: An assistant opening a page because someone asked it something: ChatGPT-User, Claude-User, Perplexity-User and the like. Not training or index crawls. 4 Link preview: A platform fetching a link card because someone pasted a link: LinkedIn, Facebook, X, Slack, Discord, Telegram, WhatsApp, Reddit, Mastodon. Pages and preview images; robots.txt left out.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -421,51 +442,6 @@
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" | path!=\"/robots.txt\" [$__interval]))",
           "refId": "D",
           "legendFormat": "4 Link preview"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "E",
-          "legendFormat": "5 AI crawler"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "F",
-          "legendFormat": "6 Search crawler"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot!~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot|facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon|GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot|Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot|site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal|vault-reference-pack\" [$__interval]))",
-          "refId": "G",
-          "legendFormat": "7 Other bot"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} [$__interval]))",
-          "refId": "H",
-          "legendFormat": "8 Robot posing as a browser"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} [$__interval]))",
-          "refId": "I",
-          "legendFormat": "9 Scanner"
         }
       ],
       "options": {
@@ -476,15 +452,16 @@
         },
         "yAxis": {
           "axisPlacement": "left",
+          "axisWidth": 190,
           "reverse": true
         },
         "color": {
-          "mode": "scheme",
-          "scheme": "Inferno",
+          "mode": "opacity",
           "scale": "exponential",
-          "exponent": 0.3,
-          "fill": "dark-orange",
-          "steps": 64
+          "exponent": 0.4,
+          "fill": "green",
+          "steps": 128,
+          "min": 0
         },
         "cellValues": {
           "unit": "none",
@@ -505,9 +482,109 @@
         "x": 0,
         "y": 6,
         "w": 24,
-        "h": 10
+        "h": 6
       },
       "id": 10
+    },
+    {
+      "type": "heatmap",
+      "title": "Machines per hour",
+      "description": "Crawlers, bots, and robots and scanners that pose as browsers, on a scale of their own. 60 page views or more in a cell are drawn solid; the tooltip has the number. Browser classes arrive about 50 minutes late, once a visit is over. Browser classes start in late December 2026: older logs could not be sorted. 5 AI crawler: Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, meta-webindexer and the like. 6 Search crawler: Search engine crawlers: Googlebot, bingbot, Applebot, YandexBot and the like. 7 Other bot: Everything else that announces itself as a bot or script: SEO tools, monitors, generic crawlers. Our own clients (parity check, /map/ crawler, deploy exporter) are left out. 8 Robot posing as a browser: A browser User-Agent that fetched no fonts, or opened pages faster than anyone clicks. 9 Scanner: A browser User-Agent that asked for three or more things that do not exist, such as /.env: someone looking for a way in. Counted here are the real pages it opened on the way.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "interval": "1h",
+      "maxDataPoints": 180,
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" [$__interval]))",
+          "refId": "A",
+          "legendFormat": "5 AI crawler"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot\" | path!=\"/robots.txt\" [$__interval]))",
+          "refId": "B",
+          "legendFormat": "6 Search crawler"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot!~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot|facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon|GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot|Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot|site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal|vault-reference-pack\" [$__interval]))",
+          "refId": "C",
+          "legendFormat": "7 Other bot"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} [$__interval]))",
+          "refId": "D",
+          "legendFormat": "8 Robot posing as a browser"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} [$__interval]))",
+          "refId": "E",
+          "legendFormat": "9 Scanner"
+        }
+      ],
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "rowsFrame": {
+          "layout": "auto"
+        },
+        "yAxis": {
+          "axisPlacement": "left",
+          "axisWidth": 190,
+          "reverse": true
+        },
+        "color": {
+          "mode": "opacity",
+          "scale": "exponential",
+          "exponent": 0.5,
+          "fill": "orange",
+          "steps": 128,
+          "min": 0,
+          "max": 60
+        },
+        "cellValues": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "filterValues": {
+          "le": 1e-09
+        },
+        "legend": {
+          "show": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "showColorScale": true
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 7
+      },
+      "id": 11
     },
     {
       "type": "timeseries",
@@ -585,11 +662,10 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
@@ -599,15 +675,15 @@
       "interval": "1h",
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 19,
         "w": 24,
         "h": 8
       },
-      "id": 11
+      "id": 12
     },
     {
       "type": "timeseries",
-      "title": "Reader visits per day, by where they came from",
+      "title": "Reader visits by where they came from, per 3 hours",
       "description": "First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app that hides it, or a tab reopened after half an hour; those count as readers only when they opened several pages. Search = Google, Bing and DuckDuckGo.",
       "datasource": {
         "type": "loki",
@@ -641,25 +717,24 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
           "mode": "multi"
         }
       },
-      "interval": "1d",
+      "interval": "3h",
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 27,
         "w": 12,
         "h": 8
       },
-      "id": 12
+      "id": 13
     },
     {
       "type": "timeseries",
@@ -706,11 +781,10 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
@@ -720,11 +794,11 @@
       "interval": "1h",
       "gridPos": {
         "x": 12,
-        "y": 24,
+        "y": 27,
         "w": 12,
         "h": 8
       },
-      "id": 13
+      "id": 14
     },
     {
       "type": "row",
@@ -733,16 +807,16 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 35,
         "w": 24,
         "h": 1
       },
-      "id": 14
+      "id": 15
     },
     {
       "type": "table",
       "title": "Sections by visitor class",
-      "description": "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Reader and LLM for a user is read by people and by assistants on someone's behalf. Empty cell = not in that class's top 30.",
+      "description": "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Reader and LLM for a user is read by people and by assistants on someone's behalf. Each column has its own colour scale. Empty cell = not in that class's top 30.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -871,8 +945,16 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-YlRd"
+                  "mode": "continuous-greens"
                 }
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
           },
@@ -892,8 +974,16 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-YlRd"
+                  "mode": "continuous-greens"
                 }
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
           },
@@ -913,8 +1003,16 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-YlRd"
+                  "mode": "continuous-greens"
                 }
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
           },
@@ -934,8 +1032,16 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-YlRd"
+                  "mode": "continuous-greens"
                 }
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
           },
@@ -955,8 +1061,16 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-YlRd"
+                  "mode": "continuous-purples"
                 }
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
           },
@@ -976,8 +1090,16 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "continuous-YlRd"
+                  "mode": "continuous-purples"
                 }
+              },
+              {
+                "id": "fieldMinMax",
+                "value": true
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
           }
@@ -989,11 +1111,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 36,
         "w": 24,
         "h": 12
       },
-      "id": 15
+      "id": 16
     },
     {
       "type": "row",
@@ -1002,11 +1124,11 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 48,
         "w": 24,
         "h": 1
       },
-      "id": 16
+      "id": 17
     },
     {
       "type": "table",
@@ -1069,11 +1191,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 49,
         "w": 12,
         "h": 8
       },
-      "id": 17
+      "id": 18
     },
     {
       "type": "table",
@@ -1136,11 +1258,11 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 46,
+        "y": 49,
         "w": 12,
         "h": 8
       },
-      "id": 18
+      "id": 19
     },
     {
       "type": "timeseries",
@@ -1205,11 +1327,10 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
@@ -1219,11 +1340,11 @@
       "interval": "1h",
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 57,
         "w": 24,
         "h": 8
       },
-      "id": 19
+      "id": 20
     },
     {
       "type": "row",
@@ -1232,11 +1353,11 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 65,
         "w": 24,
         "h": 1
       },
-      "id": 20
+      "id": 21
     },
     {
       "type": "timeseries",
@@ -1288,11 +1409,11 @@
       "interval": "1h",
       "gridPos": {
         "x": 0,
-        "y": 63,
+        "y": 66,
         "w": 24,
         "h": 6
       },
-      "id": 21
+      "id": 22
     }
   ],
   "links": [
