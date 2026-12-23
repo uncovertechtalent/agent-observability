@@ -11,3 +11,4 @@ pager/secrets/
 grafana/secrets/
 aws-cost-exporter/fixed-costs.local.json
 prometheus/targets/*.local.yml
+grafana/local-dashboards/*.json

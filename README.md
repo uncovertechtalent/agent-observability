@@ -230,6 +230,11 @@ Optional. `grafana/extra-prometheus.compose.yml` adds one more Prometheus as a G
 - **Who can read it:** everyone who can view dashboards can query it, including anonymous viewers while `GRAFANA_ANONYMOUS` is on.
 
 The overlay mounts `grafana/extra-prometheus.yml` over the placeholder, because the provisioning folder is mounted read-only and Docker cannot create a new mount point inside it.
+
+### Dashboards of your own
+
+Dashboards on a second Prometheus tend to name devices and addresses, so they do not belong in a public repository. Put their JSON in `grafana/local-dashboards/` on the host: git ignores it, and Grafana loads it into the folder "Home network" within half a minute. Point their panels at the data source uid `extra-prometheus`. Each dashboard needs a uid that none in `grafana/dashboards/` uses.
+
 ## The Mac mini LLM box
 
 A Mac mini (Apple Silicon) on the LAN serves models through Ollama, LM Studio and an OpenCode web UI; its default model runs on llama.cpp's llama-server (several slots, slot caches kept across restarts). It is watched from this stack like the other hosts. llama-server's own `/metrics` (it runs with `--metrics`) is the `macmini-llama` job, read from `targets/macmini-llama.local.yml`. Sources:
@@ -317,6 +322,7 @@ grafana/build.py                 dashboards as code; test_build.py (offline test
 grafana/dashboards/              generated JSON, provisioned read-only
 grafana/oidc.compose.yml         optional OIDC login for Grafana (opt in through COMPOSE_FILE)
 grafana/extra-prometheus.compose.yml  optional second Prometheus data source (opt in through COMPOSE_FILE)
+grafana/local-dashboards/        your own dashboards, ignored by git (folder "Home network")
 ollama-exporter/                 the metering proxy
 deploy-exporter/                 website deploy runs from GitHub Actions
 dora-exporter/                   DORA metrics of two repositories through dora.py, once a day; causes/, test_exporter.py
