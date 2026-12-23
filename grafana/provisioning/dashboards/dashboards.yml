@@ -12,7 +12,7 @@ providers:
   - name: local
     folder: Home network
     type: file
-    disableDeletion: true
+    disableDeletion: false  # the files are kept by hand: a removed file takes its dashboard with it
     allowUiUpdates: false
     options:
       path: /var/lib/grafana/local-dashboards

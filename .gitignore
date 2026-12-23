@@ -11,4 +11,6 @@ pager/secrets/
 grafana/secrets/
 aws-cost-exporter/fixed-costs.local.json
 prometheus/targets/*.local.yml
-grafana/local-dashboards/*.json
+# Everything in here but its README: the point is that it never reaches this repository
+grafana/local-dashboards/*
+!grafana/local-dashboards/README.md

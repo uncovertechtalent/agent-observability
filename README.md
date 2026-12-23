@@ -233,7 +233,9 @@ The overlay mounts `grafana/extra-prometheus.yml` over the placeholder, because 
 
 ### Dashboards of your own
 
-Dashboards on a second Prometheus tend to name devices and addresses, so they do not belong in a public repository. Put their JSON in `grafana/local-dashboards/` on the host: git ignores it, and Grafana loads it into the folder "Home network" within half a minute. Point their panels at the data source uid `extra-prometheus`. Each dashboard needs a uid that none in `grafana/dashboards/` uses.
+Dashboards on a second Prometheus tend to name devices and addresses, so they do not belong in a public repository. Put their JSON in `grafana/local-dashboards/` on the host: git ignores it, and Grafana loads it into the folder "Home network" within half a minute. Point their panels at the data source uid `extra-prometheus`. Each dashboard needs a uid that none in `grafana/dashboards/` uses. Removing a file removes its dashboard.
+
+Everyone who can view dashboards sees this folder, anonymous viewers on the LAN included while `GRAFANA_ANONYMOUS` is on. The files must be readable by Grafana's user (mode 644, or owner 472), or they never show up.
 
 ## The Mac mini LLM box
 
