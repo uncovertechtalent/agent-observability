@@ -1755,8 +1755,8 @@ def site_traffic(public=False):
 
 # ---------------------------------------------------------------- site audience
 
-# Visitor classes from the bot name the shipper derives from the User-Agent (site-infra
-# stats/cloudfront_to_loki.py, NAMED_BOTS). A class is a pattern on that name, never an identity.
+# Visitor classes. Bots: a pattern on the name the shipper derives from the User-Agent (site-infra
+# stats/cloudfront_to_loki.py, NAMED_BOTS). Browsers: the class site-infra's stats/site_visits.py gave each page view.
 AUDIENCE_CLASSES = (
     # (legend, description, "visitor:<class>" from the site-visits job or a bot regex, kinds counted)
     ("1 Reader", "Fetched the page's fonts, moved at a person's pace, and came from a link on another site or opened several "
@@ -1787,12 +1787,13 @@ AUDIENCE_CLASSES = (
 OWN_AGENTS = "site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal|vault-reference-pack"
 
 
-def audience_selector(site, cls, kinds="page", path=""):
+def audience_selector(site, cls, kinds="page", path="", fields=False):
     """LogQL for one visitor class: "visitor:<class>" = browser page views as site-infra's stats/site_visits.py sorted
     them; '*OTHER*' = bots in no named class; anything else is a regex on the bot name."""
     p = f' | path="{path}"' if path else ""
     if cls.startswith("visitor:"):
-        return f'{{job="site-visits", visitor="{cls.split(":", 1)[1]}"{site}}} | json{p}'
+        json = " | json" if path or fields else ""  # the class is a stream label: parse only when a field is read
+        return f'{{job="site-visits", visitor="{cls.split(":", 1)[1]}"{site}}}{json}{p}'
     if cls == "*OTHER*":
         named = "|".join([c[2] for c in AUDIENCE_CLASSES if not c[2].startswith(("*", "visitor:"))] + [OWN_AGENTS])
         return f'{{job="site-traffic", agent="bot"{site}}} | json | kind=~"{kinds}" | bot!~"{named}"{p}'
@@ -1801,12 +1802,12 @@ def audience_selector(site, cls, kinds="page", path=""):
 
 # Where a visit came from, off the referrer host of its first page.
 SOURCE = ('| label_format source=`{{ if contains "reddit" .referrer }}Reddit{{ else if contains "linkedin" .referrer }}LinkedIn'
-          '{{ else if or (contains "google" .referrer) (contains "bing." .referrer) (contains "duckduckgo" .referrer) }}Search'
+          '{{ else if or (hasPrefix "google." .referrer) (contains "googlequicksearchbox" .referrer) (hasPrefix "bing." .referrer) (contains "duckduckgo" .referrer) }}Search'
           '{{ else if or (eq .referrer "direct") (eq .referrer "internal") }}No referrer{{ else }}Another site{{ end }}`')
 
 
 def class_heatmap(title, site, description):
-    """One row per visitor class, one column per hour, colour = requests (exponential scale: bots outnumber people)."""
+    """One row per visitor class, one column per hour, colour = page views (exponential scale: bots outnumber people)."""
     targets = [target(f'sum(count_over_time({audience_selector(site, rx, k)} [$__interval]))', legend, ds=LOKI, ref=chr(65 + i))
                for i, (legend, _, rx, k) in enumerate(AUDIENCE_CLASSES)]
     return {
@@ -1834,7 +1835,7 @@ def class_matrix(title, site, description, classes=AUDIENCE_CLASSES[:6], top=30)
     targets, rename, overrides = [], {"section": "Section"}, []
     for i, (legend, _, rx, k) in enumerate(classes):
         ref = chr(65 + i)
-        targets.append(target(f'topk({top}, sum by (section) (count_over_time({audience_selector(site, rx, k)} {SECTION} [$__range])))',
+        targets.append(target(f'topk({top}, sum by (section) (count_over_time({audience_selector(site, rx, k, fields=True)} {SECTION} [$__range])))',
                               ds=LOKI, ref=ref, queryType="instant"))
         name = legend.split(" ", 1)[1]
         rename[f"Value #{ref}"] = name
@@ -1859,7 +1860,7 @@ def site_audience():
 
     Bots come from the same CloudFront logs as Site traffic, by the name the shipper derives from the User-Agent.
     Browsers come from the site-visits job, which sorts each page view by what the same client did in the half hour
-    around it. No IP address is logged, so nothing here identifies anyone. "Reader plus LLM" is read off the overlay
+    around it. Its lines hold path, country and referrer host, no User-Agent and no IP address. "Reader plus LLM" is read off the overlay
     and the matrix (the same page reached by both in the same hours), a heuristic and labelled so. The owner's own
     visits have a class of their own and are left out of every panel but one.
     """
@@ -1871,7 +1872,7 @@ def site_audience():
 
     def total(title, cls, description, kinds="page", path="", first=False):
         only = ' | first="true"' if first else ""
-        return traffic_total(title, f'sum(count_over_time({audience_selector(site, cls, kinds, path)}{only} [$__range]))', description)
+        return traffic_total(title, f'sum(count_over_time({audience_selector(site, cls, kinds, path, fields=first)}{only} [$__range]))', description)
 
     p = [L.row("Totals over the selected range")]
     for panel, w in (
@@ -1905,9 +1906,10 @@ def site_audience():
                                             "properties": [{"id": "custom.axisPlacement", "value": "right"}]}]
     p.append(L.place(overlay, 24, 8))
     sources = loki_series("Reader visits per day, by where they came from", [
-        (f'sum by (source) (count_over_time({audience_selector(site, reader)} | first="true" {SOURCE} [$__interval]))', "{{source}}")],
+        (f'sum by (source) (count_over_time({audience_selector(site, reader, fields=True)} | first="true" {SOURCE} [$__interval]))', "{{source}}")],
         draw="bars", stack=True, description="First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app "
-        "that hides it; those count as readers only when they opened several pages.")
+        "that hides it, or a tab reopened after half an hour; those count as readers only when they opened several pages. "
+        "Search = Google, Bing and DuckDuckGo.")
     fakes = loki_series("Robots and scanners posing as browsers, per hour", [
         (f'sum(count_over_time({audience_selector(site, robot)} [$__interval]))', "Robot"),
         (f'sum(count_over_time({audience_selector(site, scanner)} [$__interval]))', "Scanner")],
@@ -1938,9 +1940,18 @@ def site_audience():
     mapq["interval"] = "1h"
     p.append(L.place(mapq, 24, 8))
 
+    p.append(L.row("The old count, for comparison"))
+    old = loki_series("Browsers that loaded a stylesheet, script or font, per hour (the old Human row)", [
+        (f'sum(count_over_time({{job="site-traffic", agent="human"{site}}} | json | kind="page" | rendered="true" [$__interval]))', "Old Human count")],
+        draw="bars", description="What this dashboard called Human until late December 2026: readers, robots, scanners and the owner "
+        "together. The only view of the weeks before browsers were sorted.")
+    old["interval"] = "1h"
+    p.append(L.place(old, 24, 6))
+
     d = dashboard("site-audience", "Site audience",
                   "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in "
-                  "the access logs, browsers by how they behave; no IP address is logged and nothing identifies a visitor. Internal.",
+                  "the access logs, browsers by how they behave. The job groups requests by browser and country to do that; the stored "
+                  "lines hold neither the browser nor an IP address. Internal.",
                   p, (loki_label_var("site", "Site", "site", '{job="site-traffic"}'),),
                   refresh="5m", time_from="now-30d")
     d["templating"]["list"][0]["current"] = {"text": ["machinebehavior.io"], "value": ["machinebehavior.io"]}

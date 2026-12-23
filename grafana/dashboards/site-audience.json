@@ -1,7 +1,7 @@
 {
   "uid": "site-audience",
   "title": "Site audience",
-  "description": "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in the access logs, browsers by how they behave; no IP address is logged and nothing identifies a visitor. Internal.",
+  "description": "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in the access logs, browsers by how they behave. The job groups requests by browser and country to do that; the stored lines hold neither the browser nor an IP address. Internal.",
   "tags": [
     "agent-observability",
     "sites"
@@ -118,7 +118,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json [$__range]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -161,7 +161,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} | json [$__range]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -333,7 +333,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"owner\", site=~\"$site\"} | json [$__range]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"owner\", site=~\"$site\"} [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -391,7 +391,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} [$__interval]))",
           "refId": "A",
           "legendFormat": "1 Reader"
         },
@@ -400,7 +400,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} [$__interval]))",
           "refId": "B",
           "legendFormat": "2 Possible reader"
         },
@@ -454,7 +454,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} [$__interval]))",
           "refId": "H",
           "legendFormat": "8 Robot posing as a browser"
         },
@@ -463,7 +463,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} [$__interval]))",
           "refId": "I",
           "legendFormat": "9 Scanner"
         }
@@ -523,7 +523,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} [$__interval]))",
           "refId": "A",
           "legendFormat": "Pages by readers"
         },
@@ -532,7 +532,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} [$__interval]))",
           "refId": "B",
           "legendFormat": "Pages by possible readers"
         },
@@ -608,7 +608,7 @@
     {
       "type": "timeseries",
       "title": "Reader visits per day, by where they came from",
-      "description": "First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app that hides it; those count as readers only when they opened several pages.",
+      "description": "First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app that hides it, or a tab reopened after half an hour; those count as readers only when they opened several pages. Search = Google, Bing and DuckDuckGo.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -619,7 +619,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (source) (count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | first=\"true\" | label_format source=`{{ if contains \"reddit\" .referrer }}Reddit{{ else if contains \"linkedin\" .referrer }}LinkedIn{{ else if or (contains \"google\" .referrer) (contains \"bing.\" .referrer) (contains \"duckduckgo\" .referrer) }}Search{{ else if or (eq .referrer \"direct\") (eq .referrer \"internal\") }}No referrer{{ else }}Another site{{ end }}` [$__interval]))",
+          "expr": "sum by (source) (count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | first=\"true\" | label_format source=`{{ if contains \"reddit\" .referrer }}Reddit{{ else if contains \"linkedin\" .referrer }}LinkedIn{{ else if or (hasPrefix \"google.\" .referrer) (contains \"googlequicksearchbox\" .referrer) (hasPrefix \"bing.\" .referrer) (contains \"duckduckgo\" .referrer) }}Search{{ else if or (eq .referrer \"direct\") (eq .referrer \"internal\") }}No referrer{{ else }}Another site{{ end }}` [$__interval]))",
           "refId": "A",
           "legendFormat": "{{source}}"
         }
@@ -675,7 +675,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} [$__interval]))",
           "refId": "A",
           "legendFormat": "Robot"
         },
@@ -684,7 +684,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} | json [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} [$__interval]))",
           "refId": "B",
           "legendFormat": "Scanner"
         }
@@ -1215,6 +1215,75 @@
         "h": 8
       },
       "id": 19
+    },
+    {
+      "type": "row",
+      "title": "The old count, for comparison",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      },
+      "id": 20
+    },
+    {
+      "type": "timeseries",
+      "title": "Browsers that loaded a stylesheet, script or font, per hour (the old Human row)",
+      "description": "What this dashboard called Human until late December 2026: readers, robots, scanners and the owner together. The only view of the weeks before browsers were sorted.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=\"page\" | rendered=\"true\" [$__interval]))",
+          "refId": "A",
+          "legendFormat": "Old Human count"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "interval": "1h",
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 24,
+        "h": 6
+      },
+      "id": 21
     }
   ],
   "links": [

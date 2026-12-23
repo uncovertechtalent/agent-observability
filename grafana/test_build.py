@@ -9,6 +9,7 @@ build to stop with the named assertion; the unchanged cut must pass.
 import importlib.util
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("build", os.path.join(HERE, "build.py"))
@@ -158,7 +159,17 @@ heat = exprs["Visitor classes per hour"]
 assert [next((v for v in ("reader", "possible", "robot", "scanner") if f'visitor="{v}"' in e), "bot") for e in heat] == \
     ["reader", "possible", "bot", "bot", "bot", "bot", "bot", "robot", "scanner"], "FAIL: heatmap rows"
 assert len(set(heat)) == len(heat), "FAIL: two heatmap rows count the same thing"
-assert not any('agent="human"' in e for es in exprs.values() for e in es), "FAIL: a panel still counts unsorted browsers"
+assert [t for t, es in exprs.items() if any('agent="human"' in e for e in es)] == \
+    ["Browsers that loaded a stylesheet, script or font, per hour (the old Human row)"], "FAIL: another panel counts unsorted browsers"
+# A line as site_visits.py writes it: every field a panel reads must be in it, and first must be compared as Loki prints it.
+line = {"path": "/map/", "country": "NL", "referrer": "reddit.com", "first": True, "why": "outside link", "id": "x"}
+for title, es in exprs.items():
+    for e in (e for e in es if "site-visits" in e):
+        used = {f for f in re.findall(r"\| (\w+)=", e) + re.findall(r"[ (]\.(\w+)", e) + re.findall(r"sum by \((\w+)\)", e)
+                if f not in ("source", "section")}
+        assert used <= set(line), f"FAIL: {title} reads a field the job does not write: {used - set(line)}"
+        assert ("| json" in e) == bool(used), f"FAIL: {title} parses lines it does not need, or reads a field without parsing: {e}"
+        assert "first=" not in e or 'first="true"' in e, "FAIL: first is compared with something Loki never prints"
 assert [t for t, es in exprs.items() if any('visitor="owner"' in e for e in es)] == ["Own page views"], "FAIL: own visits leak"
 other = heat[6]
 assert "visitor:" not in other and "vault-reference-pack" in other and "meta-webindexer" in other, "FAIL: Other bot leaves out the wrong names"
