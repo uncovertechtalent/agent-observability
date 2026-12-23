@@ -1896,14 +1896,14 @@ def site_audience():
     people, machines = AUDIENCE_CLASSES[:4], AUDIENCE_CLASSES[4:]
     late = " Browser classes arrive about 50 minutes late, once a visit is over." + sorted_since + " "
     p.append(L.place(class_heatmap(
-        "People, and what they send, per hour", site,
-        "Rows are visitor classes, columns are hours. The stronger the colour, the more page views; the scale is this panel's own, "
+        "People, and what they send", site,
+        "Rows are visitor classes, columns are time: an hour per cell up to 7 days, 4 hours over 30 days. The stronger the colour, the more page views; the scale is this panel's own, "
         "so robots do not drown it. A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after."
         + late + " ".join(f"{l}: {d}" for l, d, _, _ in people), people, "green", 0.4), 24, 6))
     p.append(L.place(class_heatmap(
-        "Machines per hour", site,
-        "Crawlers, bots, and robots and scanners that pose as browsers, on a scale of their own. 60 page views or more in a cell are "
-        "drawn solid; the tooltip has the number." + late + " ".join(f"{l}: {d}" for l, d, _, _ in machines), machines, "orange", 0.5, solid=60), 24, 7))
+        "Machines", site,
+        "Crawlers, bots, and robots and scanners that pose as browsers, on a scale of their own. A cell is an hour up to 7 days, 4 hours over "
+        "30 days, and is drawn solid from 60 page views on; the tooltip has the number." + late + " ".join(f"{l}: {d}" for l, d, _, _ in machines), machines, "orange", 0.5, solid=60), 24, 7))
     overlay = loki_series("Readers and LLMs on the site, per hour (heuristic: same hours)", [
         (f'sum(count_over_time({audience_selector(site, reader)} [$__interval]))', "Pages by readers"),
         (f'sum(count_over_time({audience_selector(site, possible)} [$__interval]))', "Pages by possible readers"),
