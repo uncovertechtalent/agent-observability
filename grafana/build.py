@@ -1758,44 +1758,51 @@ def site_traffic(public=False):
 # Visitor classes from the bot name the shipper derives from the User-Agent (site-infra
 # stats/cloudfront_to_loki.py, NAMED_BOTS). A class is a pattern on that name, never an identity.
 AUDIENCE_CLASSES = (
-    # (legend, description, bot regex or None for humans, kinds counted)
-    ("1 Human", "Browsers that render the page: HTML pages served with a 2xx status to a User-Agent that names no bot, from a "
-     "client that also fetched a stylesheet, script or font around it (the shipper's rendered flag, from 2026-11-25). "
-     "Headless browsers still count.", None, "page"),
-    ("2 LLM for a user", "An assistant opening a page because someone asked it something: ChatGPT-User, Claude-User, "
+    # (legend, description, "visitor:<class>" from the site-visits job or a bot regex, kinds counted)
+    ("1 Reader", "Fetched the page's fonts, moved at a person's pace, and came from a link on another site or opened several "
+     "pages. A headless browser that does all of that still counts.", "visitor:reader", "page"),
+    ("2 Possible reader", "Fetched the fonts, but opened one page without a referrer, or uses an outdated browser: a person "
+     "who typed the address, or a robot.", "visitor:possible", "page"),
+    ("3 LLM for a user", "An assistant opening a page because someone asked it something: ChatGPT-User, Claude-User, "
      "Perplexity-User and the like. Not training or index crawls.",
      "ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot", "page"),
-    ("3 Link preview", "A platform fetching a link card because someone pasted a link: LinkedIn, Facebook, X, Slack, "
+    ("4 Link preview", "A platform fetching a link card because someone pasted a link: LinkedIn, Facebook, X, Slack, "
      "Discord, Telegram, WhatsApp, Reddit, Mastodon. Pages and preview images; robots.txt left out.",
      "facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon", "page|asset"),
-    ("4 AI crawler", "Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, "
-     "meta-externalagent and the like.",
+    ("5 AI crawler", "Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, "
+     "meta-webindexer and the like.",
      "GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|"
-     "Bytespider|CCBot|Amazonbot|meta-externalagent|cohere-ai|YouBot|Diffbot", "page"),
-    ("5 Search crawler", "Search engine crawlers: Googlebot, bingbot, Applebot, YandexBot and the like.",
+     "Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot", "page"),
+    ("6 Search crawler", "Search engine crawlers: Googlebot, bingbot, Applebot, YandexBot and the like.",
      "Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot", "page"),
-    ("6 Other bot", "Everything else that announces itself as a bot or script: SEO tools, monitors, generic crawlers. "
+    ("7 Other bot", "Everything else that announces itself as a bot or script: SEO tools, monitors, generic crawlers. "
      "Our own clients (parity check, /map/ crawler, deploy exporter) are left out.",
      "*OTHER*", "page"),
-    ("7 HTML-only client", "A browser User-Agent that fetched the page but no stylesheet, script or font around it: a script "
-     "posing as a browser. Before 2026-11-25 these counted as Human.", "*HTMLONLY*", "page"),
+    ("8 Robot posing as a browser", "A browser User-Agent that fetched no fonts, or opened pages faster than anyone clicks.",
+     "visitor:robot", "page"),
+    ("9 Scanner", "A browser User-Agent that asked for three or more things that do not exist, such as /.env: someone "
+     "looking for a way in. Counted here are the real pages it opened on the way.", "visitor:scanner", "page"),
 )
 # Our own clients, as the site-traffic shipper names them (site-infra stats/cloudfront_to_loki.py, OWN_AGENTS).
-OWN_AGENTS = "site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal"
+OWN_AGENTS = "site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal|vault-reference-pack"
 
 
-def audience_selector(site, cls_regex, kinds, path=""):
-    """LogQL for one visitor class. cls_regex None = humans (rendered pages); '*OTHER*' = bots in no named class;
-    '*HTMLONLY*' = browser User-Agents that fetched no stylesheet, script or font."""
-    named = "|".join([c[2] for c in AUDIENCE_CLASSES if c[2] and not c[2].startswith("*")] + [OWN_AGENTS])
+def audience_selector(site, cls, kinds="page", path=""):
+    """LogQL for one visitor class: "visitor:<class>" = browser page views as site-infra's stats/site_visits.py sorted
+    them; '*OTHER*' = bots in no named class; anything else is a regex on the bot name."""
     p = f' | path="{path}"' if path else ""
-    if cls_regex is None:
-        return f'{{job="site-traffic", agent="human"{site}}} | json | kind=~"{kinds}" | rendered="true"{p}'
-    if cls_regex == "*HTMLONLY*":
-        return f'{{job="site-traffic", agent="human"{site}}} | json | kind=~"{kinds}" | rendered="false"{p}'
-    if cls_regex == "*OTHER*":
+    if cls.startswith("visitor:"):
+        return f'{{job="site-visits", visitor="{cls.split(":", 1)[1]}"{site}}} | json{p}'
+    if cls == "*OTHER*":
+        named = "|".join([c[2] for c in AUDIENCE_CLASSES if not c[2].startswith(("*", "visitor:"))] + [OWN_AGENTS])
         return f'{{job="site-traffic", agent="bot"{site}}} | json | kind=~"{kinds}" | bot!~"{named}"{p}'
-    return f'{{job="site-traffic", agent="bot"{site}}} | json | kind=~"{kinds}" | bot=~"{cls_regex}" | path!="/robots.txt"{p}'
+    return f'{{job="site-traffic", agent="bot"{site}}} | json | kind=~"{kinds}" | bot=~"{cls}" | path!="/robots.txt"{p}'
+
+
+# Where a visit came from, off the referrer host of its first page.
+SOURCE = ('| label_format source=`{{ if contains "reddit" .referrer }}Reddit{{ else if contains "linkedin" .referrer }}LinkedIn'
+          '{{ else if or (contains "google" .referrer) (contains "bing." .referrer) (contains "duckduckgo" .referrer) }}Search'
+          '{{ else if or (eq .referrer "direct") (eq .referrer "internal") }}No referrer{{ else }}Another site{{ end }}`')
 
 
 def class_heatmap(title, site, description):
@@ -1822,7 +1829,7 @@ def class_heatmap(title, site, description):
 SECTION = '| label_format section=`{{ regexReplaceAll "^(/[^/]+/[^/]+/).*$" .path "${1}" }}`'
 
 
-def class_matrix(title, site, description, classes=AUDIENCE_CLASSES[:5], top=30):
+def class_matrix(title, site, description, classes=AUDIENCE_CLASSES[:6], top=30):
     """Sections down the side, visitor classes across: which class reads what. One instant query per class, joined."""
     targets, rename, overrides = [], {"section": "Section"}, []
     for i, (legend, _, rx, k) in enumerate(classes):
@@ -1840,7 +1847,7 @@ def class_matrix(title, site, description, classes=AUDIENCE_CLASSES[:5], top=30)
             {"id": "joinByField", "options": {"byField": "section", "mode": "outer"}},
             {"id": "organize", "options": {"excludeByName": {f"Time {i}": True for i in range(1, 9)} | {"Time": True},
                                            "renameByName": rename}},
-            {"id": "sortBy", "options": {"sort": [{"field": "Human", "desc": True}]}},
+            {"id": "sortBy", "options": {"sort": [{"field": "Reader", "desc": True}]}},
         ],
         "fieldConfig": {"defaults": {"unit": "none", "decimals": 0, "noValue": ""}, "overrides": overrides},
         "options": {"showHeader": True, "cellHeight": "sm"},
@@ -1848,64 +1855,92 @@ def class_matrix(title, site, description, classes=AUDIENCE_CLASSES[:5], top=30)
 
 
 def site_audience():
-    """Who reads the site: people, assistants on a person's behalf, link previews, crawlers. Internal.
+    """Who reads the site: readers, assistants on a person's behalf, link previews, crawlers, robots. Internal.
 
-    Same CloudFront logs as Site traffic. Classes are patterns on the bot name the shipper derives from the
-    User-Agent: no IP address is logged, so a visitor cannot be followed across requests and nothing here
-    identifies anyone. "Human plus LLM" is read off the overlay and the matrix (the same page reached by both
-    in the same hours), a heuristic and labelled so. The owner's own visits are counted as human.
+    Bots come from the same CloudFront logs as Site traffic, by the name the shipper derives from the User-Agent.
+    Browsers come from the site-visits job, which sorts each page view by what the same client did in the half hour
+    around it. No IP address is logged, so nothing here identifies anyone. "Reader plus LLM" is read off the overlay
+    and the matrix (the same page reached by both in the same hours), a heuristic and labelled so. The owner's own
+    visits have a class of their own and are left out of every panel but one.
     """
     L = Layout()
     site = ', site=~"$site"'
+    reader, possible, llm, preview, ai = (c[2] for c in AUDIENCE_CLASSES[:5])
+    robot, scanner = AUDIENCE_CLASSES[7][2], AUDIENCE_CLASSES[8][2]
+    sorted_since = " Browser classes start in late December 2026: older logs could not be sorted."
+
+    def total(title, cls, description, kinds="page", path="", first=False):
+        only = ' | first="true"' if first else ""
+        return traffic_total(title, f'sum(count_over_time({audience_selector(site, cls, kinds, path)}{only} [$__range]))', description)
+
     p = [L.row("Totals over the selected range")]
-    for (legend, desc, rx, k), short in zip(AUDIENCE_CLASSES[:4], ("People", "LLM for a user", "Link previews", "AI crawlers")):
-        p.append(L.place(traffic_total(short, f'sum(count_over_time({audience_selector(site, rx, k)} [$__range]))',
-                                       desc), 5, 4))
-    p.append(L.place(traffic_total("/map/ by people", f'sum(count_over_time({audience_selector(site, None, "page", "/map/")} [$__range]))',
-                                   "The window. Human page views of /map/ only: the most reliable sign that a person looked."), 4, 4))
+    for panel, w in (
+            (total("Reader visits", reader, "Visits by readers: page views with nothing from the same browser and country in the "
+                   "half hour before." + sorted_since, first=True), 4),
+            (total("Pages they read", reader, AUDIENCE_CLASSES[0][1] + sorted_since), 4),
+            (total("Possible readers", possible, AUDIENCE_CLASSES[1][1] + sorted_since), 4),
+            (total("LLM for a user", llm, AUDIENCE_CLASSES[2][1]), 3),
+            (total("Link previews", preview, AUDIENCE_CLASSES[3][1], "page|asset"), 3),
+            (total("AI crawlers", ai, AUDIENCE_CLASSES[4][1]), 3),
+            (total("Own page views", "visitor:owner", "Page views from the owner's own browser. In no other panel."), 3)):
+        p.append(L.place(panel, w, 4))
 
     p.append(L.row("Who reads, hour by hour"))
     p.append(L.place(class_heatmap(
         "Visitor classes per hour", site,
-        "Rows are visitor classes, columns are hours, colour is requests on an exponential scale (crawlers outnumber "
-        "people by far). A LinkedIn post shows as link previews, then humans, sometimes LLM fetches, in the hours after. "
-        + " ".join(f"{l}: {d}" for l, d, _, _ in AUDIENCE_CLASSES)), 24, 9))
-    overlay = loki_series("Humans and LLMs on the site, per hour (heuristic: same hours)", [
-        (f'sum(count_over_time({audience_selector(site, None, "page")} [$__interval]))', "Human page views"),
-        (f'sum(count_over_time({audience_selector(site, AUDIENCE_CLASSES[1][2], "page")} [$__interval]))', "LLM for a user"),
-        (f'sum(count_over_time({audience_selector(site, AUDIENCE_CLASSES[2][2], "page|asset")} [$__interval]))', "Link previews"),
-    ], draw="bars", description="Human page views against assistant fetches and link previews. When they cluster in the "
+        "Rows are visitor classes, columns are hours, colour is page views on an exponential scale (robots outnumber "
+        "readers by far). A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after. "
+        "Rows 1, 2, 8 and 9 arrive about 50 minutes late, once a visit is over." + sorted_since + " "
+        + " ".join(f"{l}: {d}" for l, d, _, _ in AUDIENCE_CLASSES)), 24, 10))
+    overlay = loki_series("Readers and LLMs on the site, per hour (heuristic: same hours)", [
+        (f'sum(count_over_time({audience_selector(site, reader)} [$__interval]))', "Pages by readers"),
+        (f'sum(count_over_time({audience_selector(site, possible)} [$__interval]))', "Pages by possible readers"),
+        (f'sum(count_over_time({audience_selector(site, llm)} [$__interval]))', "LLM for a user"),
+        (f'sum(count_over_time({audience_selector(site, preview, "page|asset")} [$__interval]))', "Link previews"),
+    ], draw="bars", description="Page views by readers against assistant fetches and link previews. When they cluster in the "
        "same hours on the same pages (see the matrix), a person and their LLM are likely reading together. A heuristic: "
        "no visitor is identified.")
     overlay["interval"] = "1h"
     overlay["fieldConfig"]["overrides"] = [{"matcher": {"id": "byRegexp", "options": "LLM.*|Link.*"},
                                             "properties": [{"id": "custom.axisPlacement", "value": "right"}]}]
     p.append(L.place(overlay, 24, 8))
+    sources = loki_series("Reader visits per day, by where they came from", [
+        (f'sum by (source) (count_over_time({audience_selector(site, reader)} | first="true" {SOURCE} [$__interval]))', "{{source}}")],
+        draw="bars", stack=True, description="First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app "
+        "that hides it; those count as readers only when they opened several pages.")
+    fakes = loki_series("Robots and scanners posing as browsers, per hour", [
+        (f'sum(count_over_time({audience_selector(site, robot)} [$__interval]))', "Robot"),
+        (f'sum(count_over_time({audience_selector(site, scanner)} [$__interval]))', "Scanner")],
+        draw="bars", stack=True, description="Page views that look like browsers in the raw log and are not people. A wave here is "
+        "not an audience.")
+    sources["interval"], fakes["interval"] = "1d", "1h"
+    p.append(L.place(sources, 12, 8))
+    p.append(L.place(fakes, 12, 8))
 
     p.append(L.row("What each class reads"))
     p.append(L.place(class_matrix(
         "Sections by visitor class", site,
-        "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Human and LLM for a user "
-        "is read by people and by assistants on someone's behalf. Empty cell = not in that class's top 30."), 24, 12))
+        "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Reader and "
+        "LLM for a user is read by people and by assistants on someone's behalf. Empty cell = not in that class's top 30."), 24, 12))
 
     p.append(L.row("The window: /map/"))
-    m = audience_selector(site, None, "page", "/map/")
-    p.append(L.place(traffic_ranked("How people reached /map/", f'sum by (referrer) (count_over_time({m} [$__range]))',
+    m = audience_selector(site, reader, path="/map/")
+    p.append(L.place(traffic_ranked("How readers reached /map/", f'sum by (referrer) (count_over_time({m} [$__range]))',
                                     {"referrer": "Referrer host"}, "Views",
-                                    "direct = no referrer (typed, a bookmark, an app link, the owner); internal = a link on the site."), 12, 8))
-    p.append(L.place(traffic_ranked("Where /map/ viewers are", f'sum by (country) (count_over_time({m} [$__range]))',
+                                    "direct = no referrer (typed, a bookmark, an app link); internal = a link on the site."), 12, 8))
+    p.append(L.place(traffic_ranked("Where /map/ readers are", f'sum by (country) (count_over_time({m} [$__range]))',
                                     {"country": "Country"}, "Views", "ISO 3166 code CloudFront derives; no IP address is stored."), 12, 8))
-    mapq = loki_series("/map/ per hour: people, assistants, previews", [
-        (f'sum(count_over_time({m} [$__interval]))', "Human views"),
-        (f'sum(count_over_time({audience_selector(site, AUDIENCE_CLASSES[1][2], "page", "/map/")} [$__interval]))', "LLM for a user"),
-        (f'sum(count_over_time({{job="site-traffic", agent="bot"{site}}} | json | kind=~"page|asset" | path=~"/map/.*" | bot=~"{AUDIENCE_CLASSES[2][2]}" [$__interval]))', "Link previews (page or image)"),
+    mapq = loki_series("/map/ per hour: readers, assistants, previews", [
+        (f'sum(count_over_time({m} [$__interval]))', "Readers"),
+        (f'sum(count_over_time({audience_selector(site, llm, "page", "/map/")} [$__interval]))', "LLM for a user"),
+        (f'sum(count_over_time({{job="site-traffic", agent="bot"{site}}} | json | kind=~"page|asset" | path=~"/map/.*" | bot=~"{preview}" [$__interval]))', "Link previews (page or image)"),
     ], draw="bars", stack=True, description="The window over time. Link previews of /map/ or its image mean someone pasted the link.")
     mapq["interval"] = "1h"
     p.append(L.place(mapq, 24, 8))
 
     d = dashboard("site-audience", "Site audience",
-                  "Who reads the sites: people, assistants on a person's behalf, link previews, crawlers. Classes come from "
-                  "the bot name in the access logs; no IP address is logged and nothing identifies a visitor. Internal.",
+                  "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in "
+                  "the access logs, browsers by how they behave; no IP address is logged and nothing identifies a visitor. Internal.",
                   p, (loki_label_var("site", "Site", "site", '{job="site-traffic"}'),),
                   refresh="5m", time_from="now-30d")
     d["templating"]["list"][0]["current"] = {"text": ["machinebehavior.io"], "value": ["machinebehavior.io"]}
