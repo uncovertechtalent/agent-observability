@@ -1,7 +1,7 @@
 {
   "uid": "site-audience",
   "title": "Site audience",
-  "description": "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in the access logs, browsers by how they behave. The job groups requests by browser and country to do that; the stored lines hold neither the browser nor an IP address. Internal.",
+  "description": "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in the access logs, browsers by how they behave. The job groups requests by browser and country to do that; the stored lines hold neither the browser nor an IP address. A site that serves no web fonts (chaintraveler.app) cannot be sorted: its browser rows are empty, and that does not mean it has no readers. Internal.",
   "tags": [
     "agent-observability",
     "sites"
@@ -149,7 +149,7 @@
     },
     {
       "type": "stat",
-      "title": "Possible readers",
+      "title": "Pages by possible readers",
       "description": "Fetched the fonts, but opened one page without a referrer, or uses an outdated browser: a person who typed the address, or a robot. Browser classes start in late December 2026: older logs could not be sorted.",
       "datasource": {
         "type": "loki",
@@ -1011,7 +1011,7 @@
     {
       "type": "table",
       "title": "How readers reached /map/",
-      "description": "direct = no referrer (typed, a bookmark, an app link); internal = a link on the site.",
+      "description": "direct = no referrer (typed, a bookmark, an app link); internal = a link on the site. Possible readers are not in this table.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -1145,7 +1145,7 @@
     {
       "type": "timeseries",
       "title": "/map/ per hour: readers, assistants, previews",
-      "description": "The window over time. Link previews of /map/ or its image mean someone pasted the link.",
+      "description": "The window over time. Link previews of /map/ or its image mean someone pasted the link; a click on it in a chat app arrives without a referrer and shows as a possible reader.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -1165,8 +1165,17 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" | path=\"/map/\" [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} | json | path=\"/map/\" [$__interval]))",
           "refId": "B",
+          "legendFormat": "Possible readers"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" | path=\"/map/\" [$__interval]))",
+          "refId": "C",
           "legendFormat": "LLM for a user"
         },
         {
@@ -1175,7 +1184,7 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | path=~\"/map/.*\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" [$__interval]))",
-          "refId": "C",
+          "refId": "D",
           "legendFormat": "Link previews (page or image)"
         }
       ],

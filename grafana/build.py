@@ -1879,7 +1879,7 @@ def site_audience():
             (total("Reader visits", reader, "Visits by readers: page views with nothing from the same browser and country in the "
                    "half hour before." + sorted_since, first=True), 4),
             (total("Pages they read", reader, AUDIENCE_CLASSES[0][1] + sorted_since), 4),
-            (total("Possible readers", possible, AUDIENCE_CLASSES[1][1] + sorted_since), 4),
+            (total("Pages by possible readers", possible, AUDIENCE_CLASSES[1][1] + sorted_since), 4),
             (total("LLM for a user", llm, AUDIENCE_CLASSES[2][1]), 3),
             (total("Link previews", preview, AUDIENCE_CLASSES[3][1], "page|asset"), 3),
             (total("AI crawlers", ai, AUDIENCE_CLASSES[4][1]), 3),
@@ -1929,14 +1929,17 @@ def site_audience():
     m = audience_selector(site, reader, path="/map/")
     p.append(L.place(traffic_ranked("How readers reached /map/", f'sum by (referrer) (count_over_time({m} [$__range]))',
                                     {"referrer": "Referrer host"}, "Views",
-                                    "direct = no referrer (typed, a bookmark, an app link); internal = a link on the site."), 12, 8))
+                                    "direct = no referrer (typed, a bookmark, an app link); internal = a link on the site. "
+                                    "Possible readers are not in this table."), 12, 8))
     p.append(L.place(traffic_ranked("Where /map/ readers are", f'sum by (country) (count_over_time({m} [$__range]))',
                                     {"country": "Country"}, "Views", "ISO 3166 code CloudFront derives; no IP address is stored."), 12, 8))
     mapq = loki_series("/map/ per hour: readers, assistants, previews", [
         (f'sum(count_over_time({m} [$__interval]))', "Readers"),
+        (f'sum(count_over_time({audience_selector(site, possible, path="/map/")} [$__interval]))', "Possible readers"),
         (f'sum(count_over_time({audience_selector(site, llm, "page", "/map/")} [$__interval]))', "LLM for a user"),
         (f'sum(count_over_time({{job="site-traffic", agent="bot"{site}}} | json | kind=~"page|asset" | path=~"/map/.*" | bot=~"{preview}" [$__interval]))', "Link previews (page or image)"),
-    ], draw="bars", stack=True, description="The window over time. Link previews of /map/ or its image mean someone pasted the link.")
+    ], draw="bars", stack=True, description="The window over time. Link previews of /map/ or its image mean someone pasted the link; a click on it in a "
+       "chat app arrives without a referrer and shows as a possible reader.")
     mapq["interval"] = "1h"
     p.append(L.place(mapq, 24, 8))
 
@@ -1951,7 +1954,8 @@ def site_audience():
     d = dashboard("site-audience", "Site audience",
                   "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in "
                   "the access logs, browsers by how they behave. The job groups requests by browser and country to do that; the stored "
-                  "lines hold neither the browser nor an IP address. Internal.",
+                  "lines hold neither the browser nor an IP address. A site that serves no web fonts (chaintraveler.app) cannot be "
+                  "sorted: its browser rows are empty, and that does not mean it has no readers. Internal.",
                   p, (loki_label_var("site", "Site", "site", '{job="site-traffic"}'),),
                   refresh="5m", time_from="now-30d")
     d["templating"]["list"][0]["current"] = {"text": ["machinebehavior.io"], "value": ["machinebehavior.io"]}

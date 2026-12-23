@@ -161,7 +161,7 @@ assert [next((v for v in ("reader", "possible", "robot", "scanner") if f'visitor
 assert len(set(heat)) == len(heat), "FAIL: two heatmap rows count the same thing"
 assert [t for t, es in exprs.items() if any('agent="human"' in e for e in es)] == \
     ["Browsers that loaded a stylesheet, script or font, per hour (the old Human row)"], "FAIL: another panel counts unsorted browsers"
-# A line as site_visits.py writes it: every field a panel reads must be in it, and first must be compared as Loki prints it.
+# A line as site_visits.py writes it (site-infra pull request 21): every field a panel reads must be in it, and first must be compared as Loki prints it.
 line = {"path": "/map/", "country": "NL", "referrer": "reddit.com", "first": True, "why": "outside link", "id": "x"}
 for title, es in exprs.items():
     for e in (e for e in es if "site-visits" in e):
