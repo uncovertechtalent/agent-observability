@@ -1,7 +1,7 @@
 {
   "uid": "site-audience",
   "title": "Site audience",
-  "description": "Who reads the sites: people, assistants on a person's behalf, link previews, crawlers. Classes come from the bot name in the access logs; no IP address is logged and nothing identifies a visitor. Internal.",
+  "description": "Who reads the sites: readers, assistants on a person's behalf, link previews, crawlers, robots. Bots by the name in the access logs, browsers by how they behave. The job groups requests by browser and country to do that; the stored lines hold neither the browser nor an IP address. A site that serves no web fonts (chaintraveler.app) cannot be sorted: its browser rows are empty, and that does not mean it has no readers. Internal.",
   "tags": [
     "agent-observability",
     "sites"
@@ -63,8 +63,8 @@
     },
     {
       "type": "stat",
-      "title": "People",
-      "description": "Browsers that render the page: HTML pages served with a 2xx status to a User-Agent that names no bot, from a client that also fetched a stylesheet, script or font around it (the shipper's rendered flag, from 2026-11-25). Headless browsers still count.",
+      "title": "Reader visits",
+      "description": "Visits by readers: page views with nothing from the same browser and country in the half hour before. Browser classes start in late December 2026: older logs could not be sorted.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -75,7 +75,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" [$__range]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | first=\"true\" [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -99,10 +99,96 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 5,
+        "w": 4,
         "h": 4
       },
       "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Pages they read",
+      "description": "Fetched the page's fonts, moved at a person's pace, and came from a link on another site or opened several pages. A headless browser that does all of that still counts. Browser classes start in late December 2026: older logs could not be sorted.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} [$__range]))",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Pages by possible readers",
+      "description": "Fetched the fonts, but opened one page without a referrer, or uses an outdated browser: a person who typed the address, or a robot. Browser classes start in late December 2026: older logs could not be sorted.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} [$__range]))",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "id": 4
     },
     {
       "type": "stat",
@@ -140,12 +226,12 @@
         "graphMode": "none"
       },
       "gridPos": {
-        "x": 5,
+        "x": 12,
         "y": 1,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
-      "id": 3
+      "id": 5
     },
     {
       "type": "stat",
@@ -183,17 +269,17 @@
         "graphMode": "none"
       },
       "gridPos": {
-        "x": 10,
+        "x": 15,
         "y": 1,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
-      "id": 4
+      "id": 6
     },
     {
       "type": "stat",
       "title": "AI crawlers",
-      "description": "Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, meta-externalagent and the like.",
+      "description": "Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, meta-webindexer and the like.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -204,7 +290,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" [$__range]))",
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -226,17 +312,17 @@
         "graphMode": "none"
       },
       "gridPos": {
-        "x": 15,
+        "x": 18,
         "y": 1,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
-      "id": 5
+      "id": 7
     },
     {
       "type": "stat",
-      "title": "/map/ by people",
-      "description": "The window. Human page views of /map/ only: the most reliable sign that a person looked.",
+      "title": "Own page views",
+      "description": "Page views from the owner's own browser. In no other panel.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -247,7 +333,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" | path=\"/map/\" [$__range]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"owner\", site=~\"$site\"} [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -269,12 +355,12 @@
         "graphMode": "none"
       },
       "gridPos": {
-        "x": 20,
+        "x": 21,
         "y": 1,
-        "w": 4,
+        "w": 3,
         "h": 4
       },
-      "id": 6
+      "id": 8
     },
     {
       "type": "row",
@@ -287,12 +373,12 @@
         "w": 24,
         "h": 1
       },
-      "id": 7
+      "id": 9
     },
     {
       "type": "heatmap",
       "title": "Visitor classes per hour",
-      "description": "Rows are visitor classes, columns are hours, colour is requests on an exponential scale (crawlers outnumber people by far). A LinkedIn post shows as link previews, then humans, sometimes LLM fetches, in the hours after. 1 Human: Browsers that render the page: HTML pages served with a 2xx status to a User-Agent that names no bot, from a client that also fetched a stylesheet, script or font around it (the shipper's rendered flag, from 2026-11-25). Headless browsers still count. 2 LLM for a user: An assistant opening a page because someone asked it something: ChatGPT-User, Claude-User, Perplexity-User and the like. Not training or index crawls. 3 Link preview: A platform fetching a link card because someone pasted a link: LinkedIn, Facebook, X, Slack, Discord, Telegram, WhatsApp, Reddit, Mastodon. Pages and preview images; robots.txt left out. 4 AI crawler: Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, meta-externalagent and the like. 5 Search crawler: Search engine crawlers: Googlebot, bingbot, Applebot, YandexBot and the like. 6 Other bot: Everything else that announces itself as a bot or script: SEO tools, monitors, generic crawlers. Our own clients (parity check, /map/ crawler, deploy exporter) are left out. 7 HTML-only client: A browser User-Agent that fetched the page but no stylesheet, script or font around it: a script posing as a browser. Before 2026-11-25 these counted as Human.",
+      "description": "Rows are visitor classes, columns are hours, colour is page views on an exponential scale (robots outnumber readers by far). A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after. Rows 1, 2, 8 and 9 arrive about 50 minutes late, once a visit is over. Browser classes start in late December 2026: older logs could not be sorted. 1 Reader: Fetched the page's fonts, moved at a person's pace, and came from a link on another site or opened several pages. A headless browser that does all of that still counts. 2 Possible reader: Fetched the fonts, but opened one page without a referrer, or uses an outdated browser: a person who typed the address, or a robot. 3 LLM for a user: An assistant opening a page because someone asked it something: ChatGPT-User, Claude-User, Perplexity-User and the like. Not training or index crawls. 4 Link preview: A platform fetching a link card because someone pasted a link: LinkedIn, Facebook, X, Slack, Discord, Telegram, WhatsApp, Reddit, Mastodon. Pages and preview images; robots.txt left out. 5 AI crawler: Training and AI index crawlers: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Amazonbot, meta-webindexer and the like. 6 Search crawler: Search engine crawlers: Googlebot, bingbot, Applebot, YandexBot and the like. 7 Other bot: Everything else that announces itself as a bot or script: SEO tools, monitors, generic crawlers. Our own clients (parity check, /map/ crawler, deploy exporter) are left out. 8 Robot posing as a browser: A browser User-Agent that fetched no fonts, or opened pages faster than anyone clicks. 9 Scanner: A browser User-Agent that asked for three or more things that do not exist, such as /.env: someone looking for a way in. Counted here are the real pages it opened on the way.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -305,9 +391,18 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} [$__interval]))",
           "refId": "A",
-          "legendFormat": "1 Human"
+          "legendFormat": "1 Reader"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} [$__interval]))",
+          "refId": "B",
+          "legendFormat": "2 Possible reader"
         },
         {
           "datasource": {
@@ -315,8 +410,8 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "B",
-          "legendFormat": "2 LLM for a user"
+          "refId": "C",
+          "legendFormat": "3 LLM for a user"
         },
         {
           "datasource": {
@@ -324,17 +419,17 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "C",
-          "legendFormat": "3 Link preview"
+          "refId": "D",
+          "legendFormat": "4 Link preview"
         },
         {
           "datasource": {
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "D",
-          "legendFormat": "4 AI crawler"
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" [$__interval]))",
+          "refId": "E",
+          "legendFormat": "5 AI crawler"
         },
         {
           "datasource": {
@@ -342,26 +437,35 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "E",
-          "legendFormat": "5 Search crawler"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot!~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot|facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon|GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|cohere-ai|YouBot|Diffbot|Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot|site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal\" [$__interval]))",
           "refId": "F",
-          "legendFormat": "6 Other bot"
+          "legendFormat": "6 Search crawler"
         },
         {
           "datasource": {
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"false\" [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot!~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot|facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon|GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot|Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot|site-infra-parity|site-map-crawler|deploy-exporter|name-count|house-portal|vault-reference-pack\" [$__interval]))",
           "refId": "G",
-          "legendFormat": "7 HTML-only client"
+          "legendFormat": "7 Other bot"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} [$__interval]))",
+          "refId": "H",
+          "legendFormat": "8 Robot posing as a browser"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} [$__interval]))",
+          "refId": "I",
+          "legendFormat": "9 Scanner"
         }
       ],
       "options": {
@@ -401,14 +505,14 @@
         "x": 0,
         "y": 6,
         "w": 24,
-        "h": 9
+        "h": 10
       },
-      "id": 8
+      "id": 10
     },
     {
       "type": "timeseries",
-      "title": "Humans and LLMs on the site, per hour (heuristic: same hours)",
-      "description": "Human page views against assistant fetches and link previews. When they cluster in the same hours on the same pages (see the matrix), a person and their LLM are likely reading together. A heuristic: no visitor is identified.",
+      "title": "Readers and LLMs on the site, per hour (heuristic: same hours)",
+      "description": "Page views by readers against assistant fetches and link previews. When they cluster in the same hours on the same pages (see the matrix), a person and their LLM are likely reading together. A heuristic: no visitor is identified.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -419,9 +523,18 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} [$__interval]))",
           "refId": "A",
-          "legendFormat": "Human page views"
+          "legendFormat": "Pages by readers"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} [$__interval]))",
+          "refId": "B",
+          "legendFormat": "Pages by possible readers"
         },
         {
           "datasource": {
@@ -429,7 +542,7 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "B",
+          "refId": "C",
           "legendFormat": "LLM for a user"
         },
         {
@@ -438,7 +551,7 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" | path!=\"/robots.txt\" [$__interval]))",
-          "refId": "C",
+          "refId": "D",
           "legendFormat": "Link previews"
         }
       ],
@@ -486,29 +599,16 @@
       "interval": "1h",
       "gridPos": {
         "x": 0,
-        "y": 15,
+        "y": 16,
         "w": 24,
         "h": 8
       },
-      "id": 9
+      "id": 11
     },
     {
-      "type": "row",
-      "title": "What each class reads",
-      "collapsed": false,
-      "panels": [],
-      "gridPos": {
-        "x": 0,
-        "y": 23,
-        "w": 24,
-        "h": 1
-      },
-      "id": 10
-    },
-    {
-      "type": "table",
-      "title": "Sections by visitor class",
-      "description": "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Human and LLM for a user is read by people and by assistants on someone's behalf. Empty cell = not in that class's top 30.",
+      "type": "timeseries",
+      "title": "Reader visits per day, by where they came from",
+      "description": "First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app that hides it, or a tab reopened after half an hour; those count as readers only when they opened several pages. Search = Google, Bing and DuckDuckGo.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -519,7 +619,141 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
+          "expr": "sum by (source) (count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | first=\"true\" | label_format source=`{{ if contains \"reddit\" .referrer }}Reddit{{ else if contains \"linkedin\" .referrer }}LinkedIn{{ else if or (hasPrefix \"google.\" .referrer) (contains \"googlequicksearchbox\" .referrer) (hasPrefix \"bing.\" .referrer) (contains \"duckduckgo\" .referrer) }}Search{{ else if or (eq .referrer \"direct\") (eq .referrer \"internal\") }}No referrer{{ else }}Another site{{ end }}` [$__interval]))",
+          "refId": "A",
+          "legendFormat": "{{source}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "interval": "1d",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Robots and scanners posing as browsers, per hour",
+      "description": "Page views that look like browsers in the raw log and are not people. A wave here is not an audience.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"robot\", site=~\"$site\"} [$__interval]))",
+          "refId": "A",
+          "legendFormat": "Robot"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"scanner\", site=~\"$site\"} [$__interval]))",
+          "refId": "B",
+          "legendFormat": "Scanner"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "interval": "1h",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "id": 13
+    },
+    {
+      "type": "row",
+      "title": "What each class reads",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      },
+      "id": 14
+    },
+    {
+      "type": "table",
+      "title": "Sections by visitor class",
+      "description": "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Reader and LLM for a user is read by people and by assistants on someone's behalf. Empty cell = not in that class's top 30.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
           "refId": "A",
           "queryType": "instant"
         },
@@ -528,7 +762,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
+          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} | json | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
           "refId": "B",
           "queryType": "instant"
         },
@@ -537,7 +771,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
+          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
           "refId": "C",
           "queryType": "instant"
         },
@@ -546,7 +780,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
+          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
           "refId": "D",
           "queryType": "instant"
         },
@@ -555,8 +789,17 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
+          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|anthropic-ai|PerplexityBot|Google-Extended|Applebot-Extended|Bytespider|CCBot|Amazonbot|meta-externalagent|meta-webindexer|AzureAI-SearchBot|ExaSearchBot|cohere-ai|YouBot|Diffbot\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
           "refId": "E",
+          "queryType": "instant"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(30, sum by (section) (count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"Googlebot|GoogleOther|Google-InspectionTool|bingbot|Applebot|DuckDuckBot|YandexBot|Baiduspider|SeznamBot\" | path!=\"/robots.txt\" | label_format section=`{{ regexReplaceAll \"^(/[^/]+/[^/]+/).*$\" .path \"${1}\" }}` [$__range])))",
+          "refId": "F",
           "queryType": "instant"
         }
       ],
@@ -584,11 +827,12 @@
             },
             "renameByName": {
               "section": "Section",
-              "Value #A": "Human",
-              "Value #B": "LLM for a user",
-              "Value #C": "Link preview",
-              "Value #D": "AI crawler",
-              "Value #E": "Search crawler"
+              "Value #A": "Reader",
+              "Value #B": "Possible reader",
+              "Value #C": "LLM for a user",
+              "Value #D": "Link preview",
+              "Value #E": "AI crawler",
+              "Value #F": "Search crawler"
             }
           }
         },
@@ -597,7 +841,7 @@
           "options": {
             "sort": [
               {
-                "field": "Human",
+                "field": "Reader",
                 "desc": true
               }
             ]
@@ -614,7 +858,28 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Human"
+              "options": "Reader"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "gradient"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-YlRd"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Possible reader"
             },
             "properties": [
               {
@@ -724,11 +989,11 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 33,
         "w": 24,
         "h": 12
       },
-      "id": 11
+      "id": 15
     },
     {
       "type": "row",
@@ -737,16 +1002,16 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 45,
         "w": 24,
         "h": 1
       },
-      "id": 12
+      "id": 16
     },
     {
       "type": "table",
-      "title": "How people reached /map/",
-      "description": "direct = no referrer (typed, a bookmark, an app link, the owner); internal = a link on the site.",
+      "title": "How readers reached /map/",
+      "description": "direct = no referrer (typed, a bookmark, an app link); internal = a link on the site. Possible readers are not in this table.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -757,7 +1022,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (referrer) (count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" | path=\"/map/\" [$__range]))",
+          "expr": "sum by (referrer) (count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | path=\"/map/\" [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -804,15 +1069,15 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 46,
         "w": 12,
         "h": 8
       },
-      "id": 13
+      "id": 17
     },
     {
       "type": "table",
-      "title": "Where /map/ viewers are",
+      "title": "Where /map/ readers are",
       "description": "ISO 3166 code CloudFront derives; no IP address is stored.",
       "datasource": {
         "type": "loki",
@@ -824,7 +1089,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (country) (count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" | path=\"/map/\" [$__range]))",
+          "expr": "sum by (country) (count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | path=\"/map/\" [$__range]))",
           "refId": "A",
           "queryType": "instant"
         }
@@ -871,16 +1136,16 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 46,
         "w": 12,
         "h": 8
       },
-      "id": 14
+      "id": 18
     },
     {
       "type": "timeseries",
-      "title": "/map/ per hour: people, assistants, previews",
-      "description": "The window over time. Link previews of /map/ or its image mean someone pasted the link.",
+      "title": "/map/ per hour: readers, assistants, previews",
+      "description": "The window over time. Link previews of /map/ or its image mean someone pasted the link; a click on it in a chat app arrives without a referrer and shows as a possible reader.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -891,9 +1156,18 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=~\"page\" | rendered=\"true\" | path=\"/map/\" [$__interval]))",
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"reader\", site=~\"$site\"} | json | path=\"/map/\" [$__interval]))",
           "refId": "A",
-          "legendFormat": "Human views"
+          "legendFormat": "Readers"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-visits\", visitor=\"possible\", site=~\"$site\"} | json | path=\"/map/\" [$__interval]))",
+          "refId": "B",
+          "legendFormat": "Possible readers"
         },
         {
           "datasource": {
@@ -901,7 +1175,7 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page\" | bot=~\"ChatGPT-User|Claude-User|Perplexity-User|meta-externalfetcher|MistralAI-User|DuckAssistBot\" | path!=\"/robots.txt\" | path=\"/map/\" [$__interval]))",
-          "refId": "B",
+          "refId": "C",
           "legendFormat": "LLM for a user"
         },
         {
@@ -910,7 +1184,7 @@
             "uid": "loki"
           },
           "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"bot\", site=~\"$site\"} | json | kind=~\"page|asset\" | path=~\"/map/.*\" | bot=~\"facebookexternalhit|LinkedInBot|Twitterbot|Slackbot|Discordbot|TelegramBot|WhatsApp|redditbot|Mastodon\" [$__interval]))",
-          "refId": "C",
+          "refId": "D",
           "legendFormat": "Link previews (page or image)"
         }
       ],
@@ -945,11 +1219,80 @@
       "interval": "1h",
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 54,
         "w": 24,
         "h": 8
       },
-      "id": 15
+      "id": 19
+    },
+    {
+      "type": "row",
+      "title": "The old count, for comparison",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      },
+      "id": 20
+    },
+    {
+      "type": "timeseries",
+      "title": "Browsers that loaded a stylesheet, script or font, per hour (the old Human row)",
+      "description": "What this dashboard called Human until late December 2026: readers, robots, scanners and the owner together. The only view of the weeks before browsers were sorted.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({job=\"site-traffic\", agent=\"human\", site=~\"$site\"} | json | kind=\"page\" | rendered=\"true\" [$__interval]))",
+          "refId": "A",
+          "legendFormat": "Old Human count"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "interval": "1h",
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 24,
+        "h": 6
+      },
+      "id": 21
     }
   ],
   "links": [
