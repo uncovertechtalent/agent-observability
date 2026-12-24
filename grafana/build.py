@@ -1806,18 +1806,21 @@ SOURCE = ('| label_format source=`{{ if contains "reddit" .referrer }}Reddit{{ e
           '{{ else if or (eq .referrer "direct") (eq .referrer "internal") }}No referrer{{ else }}Another site{{ end }}`')
 
 
-def class_heatmap(title, site, description):
-    """One row per visitor class, one column per hour, colour = page views (exponential scale: bots outnumber people)."""
+def class_heatmap(title, site, description, classes, colour, exponent, solid=None):
+    """One row per visitor class, one column per hour. The stronger the colour, the more page views in that hour: the
+    fullest hour (or `solid` page views) is solid, and an exponent below 1 lifts the small counts so a single reader still
+    shows. Grafana cuts the scale into `steps` equal parts and draws the first one invisible: hence from 0, and `solid`
+    where one burst would push ordinary hours into that first part."""
+    scale = {"min": 0} | ({"max": solid} if solid else {})
     targets = [target(f'sum(count_over_time({audience_selector(site, rx, k)} [$__interval]))', legend, ds=LOKI, ref=chr(65 + i))
-               for i, (legend, _, rx, k) in enumerate(AUDIENCE_CLASSES)]
+               for i, (legend, _, rx, k) in enumerate(classes)]
     return {
         # At least an hour per cell, and at most about 180 columns, so 30 days reads as 4-hour cells.
         "type": "heatmap", "title": title, "description": description, "datasource": LOKI, "interval": "1h",
         "maxDataPoints": 180, "targets": targets,
         "options": {"calculate": False, "cellGap": 1, "rowsFrame": {"layout": "auto"},
-                    "yAxis": {"axisPlacement": "left", "reverse": True},
-                    "color": {"mode": "scheme", "scheme": "Inferno", "scale": "exponential", "exponent": 0.3,
-                              "fill": "dark-orange", "steps": 64},
+                    "yAxis": {"axisPlacement": "left", "axisWidth": 190, "reverse": True},
+                    "color": {"mode": "opacity", "scale": "exponential", "exponent": exponent, "fill": colour, "steps": 128} | scale,
                     "cellValues": {"unit": "none", "decimals": 0},
                     "filterValues": {"le": 1e-9}, "legend": {"show": True},
                     "tooltip": {"mode": "single", "showColorScale": True}},
@@ -1841,7 +1844,8 @@ def class_matrix(title, site, description, classes=AUDIENCE_CLASSES[:6], top=30)
         rename[f"Value #{ref}"] = name
         overrides.append({"matcher": {"id": "byName", "options": name},
                           "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background", "mode": "gradient"}},
-                                         {"id": "color", "value": {"mode": "continuous-YlRd"}}]})
+                                         {"id": "color", "value": {"mode": "continuous-greens" if i < 4 else "continuous-purples"}},
+                                         {"id": "fieldMinMax", "value": True}, {"id": "min", "value": 0}]})
     return {
         "type": "table", "title": title, "description": description, "datasource": LOKI, "targets": targets,
         "transformations": [
@@ -1872,7 +1876,9 @@ def site_audience():
 
     def total(title, cls, description, kinds="page", path="", first=False):
         only = ' | first="true"' if first else ""
-        return traffic_total(title, f'sum(count_over_time({audience_selector(site, cls, kinds, path, fields=first)}{only} [$__range]))', description)
+        t = traffic_total(title, f'sum(count_over_time({audience_selector(site, cls, kinds, path, fields=first)}{only} [$__range]))', description)
+        t["options"]["text"] = {"valueSize": 44}  # seven in a row: four digits must fit
+        return t
 
     p = [L.row("Totals over the selected range")]
     for panel, w in (
@@ -1887,12 +1893,17 @@ def site_audience():
         p.append(L.place(panel, w, 4))
 
     p.append(L.row("Who reads, hour by hour"))
+    people, machines = AUDIENCE_CLASSES[:4], AUDIENCE_CLASSES[4:]
+    late = " Browser classes arrive about 50 minutes late, once a visit is over." + sorted_since + " "
     p.append(L.place(class_heatmap(
-        "Visitor classes per hour", site,
-        "Rows are visitor classes, columns are hours, colour is page views on an exponential scale (robots outnumber "
-        "readers by far). A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after. "
-        "Rows 1, 2, 8 and 9 arrive about 50 minutes late, once a visit is over." + sorted_since + " "
-        + " ".join(f"{l}: {d}" for l, d, _, _ in AUDIENCE_CLASSES)), 24, 10))
+        "People, and what they send", site,
+        "Rows are visitor classes, columns are time: an hour per cell up to 7 days, 4 hours over 30 days. The stronger the colour, the more page views; the scale is this panel's own, "
+        "so robots do not drown it. A LinkedIn post shows as link previews, then readers, sometimes LLM fetches, in the hours after."
+        + late + " ".join(f"{l}: {d}" for l, d, _, _ in people), people, "green", 0.4), 24, 6))
+    p.append(L.place(class_heatmap(
+        "Machines", site,
+        "Crawlers, bots, and robots and scanners that pose as browsers, on a scale of their own. A cell is an hour up to 7 days, 4 hours over "
+        "30 days, and is drawn solid from 60 page views on; the tooltip has the number." + late + " ".join(f"{l}: {d}" for l, d, _, _ in machines), machines, "orange", 0.5, solid=60), 24, 7))
     overlay = loki_series("Readers and LLMs on the site, per hour (heuristic: same hours)", [
         (f'sum(count_over_time({audience_selector(site, reader)} [$__interval]))', "Pages by readers"),
         (f'sum(count_over_time({audience_selector(site, possible)} [$__interval]))', "Pages by possible readers"),
@@ -1905,7 +1916,7 @@ def site_audience():
     overlay["fieldConfig"]["overrides"] = [{"matcher": {"id": "byRegexp", "options": "LLM.*|Link.*"},
                                             "properties": [{"id": "custom.axisPlacement", "value": "right"}]}]
     p.append(L.place(overlay, 24, 8))
-    sources = loki_series("Reader visits per day, by where they came from", [
+    sources = loki_series("Reader visits by where they came from, per 3 hours", [
         (f'sum by (source) (count_over_time({audience_selector(site, reader, fields=True)} | first="true" {SOURCE} [$__interval]))', "{{source}}")],
         draw="bars", stack=True, description="First page of each reader visit, by referrer. No referrer = typed, a bookmark, or an app "
         "that hides it, or a tab reopened after half an hour; those count as readers only when they opened several pages. "
@@ -1915,7 +1926,9 @@ def site_audience():
         (f'sum(count_over_time({audience_selector(site, scanner)} [$__interval]))', "Scanner")],
         draw="bars", stack=True, description="Page views that look like browsers in the raw log and are not people. A wave here is "
         "not an audience.")
-    sources["interval"], fakes["interval"] = "1d", "1h"
+    sources["interval"], fakes["interval"] = "3h", "1h"
+    for panel in (overlay, sources, fakes):  # totals over the range, all on one line
+        panel["options"]["legend"] = {"displayMode": "list", "placement": "bottom", "calcs": ["sum"]}
     p.append(L.place(sources, 12, 8))
     p.append(L.place(fakes, 12, 8))
 
@@ -1923,7 +1936,8 @@ def site_audience():
     p.append(L.place(class_matrix(
         "Sections by visitor class", site,
         "Top sections (first two path segments) per class over the selected range, joined: a section with numbers in both Reader and "
-        "LLM for a user is read by people and by assistants on someone's behalf. Empty cell = not in that class's top 30."), 24, 12))
+        "LLM for a user is read by people and by assistants on someone's behalf. Each column has its own colour scale. Empty cell = not in that "
+        "class's top 30."), 24, 12))
 
     p.append(L.row("The window: /map/"))
     m = audience_selector(site, reader, path="/map/")
@@ -1941,6 +1955,7 @@ def site_audience():
     ], draw="bars", stack=True, description="The window over time. Link previews of /map/ or its image mean someone pasted the link; a click on it in a "
        "chat app arrives without a referrer and shows as a possible reader.")
     mapq["interval"] = "1h"
+    mapq["options"]["legend"] = {"displayMode": "list", "placement": "bottom", "calcs": ["sum"]}
     p.append(L.place(mapq, 24, 8))
 
     p.append(L.row("The old count, for comparison"))
