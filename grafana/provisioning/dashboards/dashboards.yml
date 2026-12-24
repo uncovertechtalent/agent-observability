@@ -8,3 +8,11 @@ providers:
     allowUiUpdates: false
     options:
       path: /var/lib/grafana/dashboards
+  # Dashboards of your own that stay out of this repository (README, "Dashboards of your own"). Empty by default.
+  - name: local
+    folder: Home network
+    type: file
+    disableDeletion: false  # the files are kept by hand: a removed file takes its dashboard with it
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/local-dashboards
